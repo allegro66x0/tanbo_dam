@@ -16,6 +16,9 @@
   - radio.py: digi-xbee、送信は非同期、Transmit Status と受信をイベントキューへ。電波の強さはローカル / リモート AT DB
   - local.py: 親機の地点のセンサ。設定 `[local]`。`type = "usb"`(既定)は USB の ESP32(子機と同じファーム、USB 上で同じ REQ / D2)、
     `type = "gpio"` は GPIO 直結の HC-SR04(libgpiod のエッジイベントでパルス幅、子機と同じ測り方)
+  - env.py: 親機の地点の雨量と気温。設定 `[rain]`(転倒ます型雨量計のリードスイッチを GPIO で数えるスレッド)、
+    `[temp]`(DS18B20、1-Wire の sysfs)。どちらも health の行の列(rain_tips / rain_mm / rain_window_s / rain_total / air_c / box_c)。
+    書かなければ測らない。計画は docs/plan_rain_temp.md
   - web.py + static/index.html: 操作画面(別プロセス tanbo-web)。SQLite を読み取り専用で読み、操作は制御ソケット経由。標準ライブラリのみ
 - `gas/` 受信 GAS。書き込み先はスプレッドシート **tambo_data2**(`SPREADSHEET_ID`)。旧 `tanbo_data` は凍結
   - `Dashboard.html`: 表示用の画面(「アクセス: 自分のみ」のデプロイで、持ち主だけ)。最新の状態・親機の状態・分担の変更。親機の操作画面へのリンクはスクリプトプロパティ `PARENT_LINKS`

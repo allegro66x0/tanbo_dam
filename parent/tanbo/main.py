@@ -14,6 +14,7 @@ from typing import Any
 from . import __version__, config as config_mod, sysinfo
 from .assign import Assignment
 from .control import ControlServer
+from .env import RainCounter, TempReader
 from .local import GpioSensor, LocalSensor
 from .poller import Poller
 from .radio import XBeeRadio
@@ -61,6 +62,14 @@ class App:
             self.local = GpioSensor(cfg.local.chip, cfg.local.trig, cfg.local.echo)
         elif cfg.local is not None:
             self.local = LocalSensor(cfg.local.port, cfg.local.baud)
+        self.rain = None
+        if cfg.rain is not None:
+            r = cfg.rain
+            self.rain = RainCounter(r.chip, r.pin, r.mm_per_tip, r.debounce_ms, r.min_gap_s)
+        self.temp = None
+        if cfg.temp is not None:
+            self.temp = TempReader(cfg.temp.w1_dir, cfg.temp.air, cfg.temp.box)
+        self.last_env: dict[str, Any] = {}
         self.assignment = Assignment(cfg, self.store)
         self.uploader = Uploader(cfg, self.store, __version__, self.assignment)
         self.poller = Poller(cfg, self.radio, self.store, self._health_extra, self.local,
@@ -81,7 +90,22 @@ class App:
             h["batt_v"] = sysinfo.ina219_bus_voltage(hc.ina219_bus, hc.ina219_addr)
         if hc.modem == "mmcli":
             h["modem_sig"] = sysinfo.modem_signal_mmcli()
+        h.update(self._env_extra())
         return h
+
+    def _env_extra(self) -> dict[str, Any]:
+        """雨量と気温。health の行はサイクルの終わりに作られる(子機の計測はもう終わっている)。"""
+        e: dict[str, Any] = {}
+        if self.rain is not None:
+            tips, window, total = self.rain.take()
+            e.update(rain_tips=tips, rain_window_s=round(window, 1), rain_total=total,
+                     rain_mm=None if tips is None else round(tips * self.rain.mm_per_tip, 4))
+        if self.temp is not None:
+            air, box = self.temp.read()
+            e.update(air_c=air, box_c=box)
+        if e:
+            self.last_env = e
+        return e
 
     # ---- control commands ---------------------------------------------------
     def handle_control(self, cmd: str, args: dict[str, Any]) -> Any:
@@ -99,6 +123,10 @@ class App:
                 "local_node": self.cfg.local.node if self.cfg.local else None,
                 "local_open": self.local.is_open if self.local else None,
                 "local_error": self.poller.local_error,
+                # 雨量計と温度計([rain] / [temp] がなければ None)。値は直近の health の行
+                "rain_open": self.rain.is_open if self.rain else None,
+                "rain_error": self.rain.error if self.rain else None,
+                "env": self.last_env or None,
                 # 分担表: source = gas(受け取った表)/ initial(まだ受け取っていない)、nodes = XBee で測るノード
                 "parent_id": self.cfg.upload.parent_id,
                 "assign": self.assignment.status(),
@@ -139,6 +167,8 @@ class App:
 
     # ---- lifecycle ------------------------------------------------------------
     def run(self) -> int:
+        if self.rain is not None:
+            self.rain.start()
         self.uploader.start()
         self.poller.start()
         self.control.start()
@@ -172,12 +202,15 @@ class App:
 
     def shutdown(self) -> None:
         sd_notify("STOPPING=1")
-        for t in (self.poller, self.uploader, self.control):
-            t.stop_event.set()
+        for t in (self.poller, self.uploader, self.control, self.rain):
+            if t is not None:
+                t.stop_event.set()
         self.uploader.wake.set()
         self.poller.join(timeout=30)
         self.uploader.join(timeout=60)
         self.control.join(timeout=5)
+        if self.rain is not None and self.rain.is_alive():
+            self.rain.join(timeout=5)
         self.store.close()
         log.info("stopped")
 

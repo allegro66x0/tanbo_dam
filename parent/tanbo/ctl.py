@@ -27,6 +27,18 @@ def _print_status(s: dict) -> None:
     if s.get("local_node") is not None:
         print(f"親機の地点のセンサ ノード {s['local_node']}  {'OK' if s['local_open'] else 'NG'}"
               f"{'  ' + s['local_error'] if s.get('local_error') else ''}")
+    e = s.get("env") or {}
+    if s.get("rain_open") is not None or e:
+        parts = []
+        if s.get("rain_open") is not None:
+            mm = e.get("rain_mm")
+            parts.append(f"雨量計 {'OK' if s['rain_open'] else 'NG'}  直近の区間 "
+                         f"{'—' if mm is None else f'{mm:.1f} mm'}  起動から {e.get('rain_total', '—')} 回"
+                         f"{'  ' + s['rain_error'] if s.get('rain_error') else ''}")
+        if "air_c" in e:
+            air = e["air_c"]
+            parts.append("気温 " + ("—" if air is None else f"{air:.1f} ℃"))
+        print("   ".join(parts))
     a = s.get("assign")
     if a:
         src = (f"GAS の分担表({fmt_ts(a['received_ts'])} 受信)" if a["source"] == "gas"

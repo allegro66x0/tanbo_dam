@@ -27,7 +27,7 @@
  *   親機の操作画面へのリンクはスクリプトプロパティ PARENT_LINKS に置く(公開リポジトリにホスト名を書かないため)。画面から編集できる。
  */
 
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const SPREADSHEET_ID = '1UDnr3DmX6d8fwvJzFMTeNSNxzkm9DyW7RCXji2xLfSQ';   // tambo_data2
 const TZ = 'Asia/Tokyo';
 const SHEET_LATEST = '最新';
@@ -57,6 +57,7 @@ const HEALTH_HEADER = [
   'Timestamp', 'Interval_s', 'Cycle_ms', 'OK', 'Nodes', 'Queue_m', 'Queue_h', 'Batt_V',
   'ModemSig_pct', 'XBeeAI', 'CPU_C', 'Load1', 'MemAvail_MB', 'DiskFree_MB', 'Uptime_h',
   'ClockSynced', 'UploadErr', 'FW', 'BootId', 'ParentRowId', 'Parent',
+  'Rain_tips', 'Rain_mm', 'RainWindow_s', 'RainTotal_tips', 'Air_C', 'Box_C',
 ];
 const LATEST_HEADER = [
   'Node', '最終受信', 'Status', 'Dist20_cm', 'EchoMed_us', 'Valid/Tries', '最終OK時刻',
@@ -182,6 +183,8 @@ function healthRow_(r, pid) {
     v_(r.mem_avail_mb), v_(r.disk_free_mb),
     (r.uptime_s === null || r.uptime_s === undefined) ? '' : Math.round(r.uptime_s / 36) / 100,
     v_(r.synced), v_(r.upload_err), v_(r.fw), v_(r.boot_id), r.id, pid,
+    // 雨量・気温(v2.5.0)。雨量計・温度計のない親機では空
+    v_(r.rain_tips), v_(r.rain_mm), v_(r.rain_window_s), v_(r.rain_total), v_(r.air_c), v_(r.box_c),
   ];
 }
 
@@ -307,6 +310,8 @@ function updateParent_(ss, h, body, pid) {
     ['稼働時間_h', (h.uptime_s === null || h.uptime_s === undefined) ? '' : Math.round(h.uptime_s / 36) / 100],
     ['時刻同期', v_(h.synced)],
     ['送信エラー', v_(h.upload_err)],
+    ['気温_C', v_(h.air_c)],
+    ['雨量_mm(直近の区間)', v_(h.rain_mm)],
   ];
   // 書く前に書式を決める: 最終ハートビートは日時、ほかは文字列("1/12" を日付にさせない、数値を日付で表示させない)
   sh.getRange(2, col).setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -685,6 +690,10 @@ function writeHelp_(ss) {
     ['TxRetries', '最後の REQ の配送で XBee が送信をやり直した回数(行きの電波の苦労)'],
     ['RSSI_up_dBm', '帰り(子機 → 親機)の電波の強さ。応答を受けた直後の親機の XBee の DB。中継があれば最後の 1 区間'],
     ['RSSI_down_dBm', '行き(親機 → 子機)の電波の強さ。子機の XBee の DB をリモート AT で読んだ値。読めなければ空'],
+    ['Rain_tips / Rain_mm', '(health_)前の行からこの行までの雨量計の転倒回数と雨量。雨の強さ = Rain_mm / RainWindow_s。雨量計が使えなかった区間は空'],
+    ['RainWindow_s', '(health_)雨を数えた区間の長さ(秒)。周期の切り替えや起動の直後は 600 と限らない'],
+    ['RainTotal_tips', '(health_)親機の起動からの転倒回数の累計。BootId が変わると 0 から'],
+    ['Air_C / Box_C', '(health_)気温と箱の中の温度(DS18B20)。超音波の温度補正に使う。読めなければ空'],
     ['', ''],
     ['OK', '正常'],
     ['NO_ECHO', '子機は応答したが有効エコーが 0 回(水面が測定範囲外、管内の障害物など)'],

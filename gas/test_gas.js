@@ -534,4 +534,36 @@ assert.strictEqual(env.opened[env.opened.length - 1], 'other');
   post(g, { ...meas, token: g.props.TOKEN, db_uuid: 'eeee0001', rows: [r0] });
   assert.deepStrictEqual(lt2.data[0].slice(11), ['RSSI_up_dBm', 'RSSI_down_dBm']);
 }
+// ---------------------------------------------------------------- 雨量・気温(v2.5.0)
+{
+  const e = makeEnv();
+  e.ctx.setup();
+  const tok = e.props.TOKEN;
+  const now = Date.now() / 1000;
+  const h1 = { ...health.rows[0], id: 1, ts: now, rain_tips: 3, rain_mm: 0.8388, rain_window_s: 600.2,
+    rain_total: 12, air_c: 14.5, box_c: null };
+  const h2 = { ...health.rows[0], id: 2, ts: now + 1 };   // 列を足す前の親機(雨量計・温度計なし)
+  assert.ok(post(e, { ...health, token: tok, db_uuid: 'ffff0001', rows: [h1, h2] }).ok);
+  const hm = e.ctx.Utilities.formatDate(new Date(now * 1000), 'Asia/Tokyo', 'yyyy-MM');
+  const hs = e.sheets['health_' + hm];
+  assert.deepStrictEqual(hs.data[0].slice(21), ['Rain_tips', 'Rain_mm', 'RainWindow_s', 'RainTotal_tips', 'Air_C', 'Box_C']);
+  assert.deepStrictEqual(hs.data[1].slice(20), ['parent-1', 3, 0.8388, 600.2, 12, 14.5, '']);
+  assert.deepStrictEqual(hs.data[2].slice(21), ['', '', '', '', '', '']);
+  // 「親機」シートは最後の行(h2)の値: 空
+  const ps = e.sheets['親機'];
+  const label = (k) => ps.data.find((r) => r[0] === k);
+  assert.ok(label('気温_C') && label('雨量_mm(直近の区間)'));
+  post(e, { ...health, token: tok, db_uuid: 'ffff0001', rows: [{ ...h1, id: 3, ts: now + 2 }] });
+  assert.strictEqual(label('気温_C')[1], 14.5);
+  assert.strictEqual(label('雨量_mm(直近の区間)')[1], 0.8388);
+  // 列を足す前に作った health_ シート(21 列)にも見出しが足される
+  const g = makeEnv();
+  g.ctx.setup();
+  post(g, { ...health, token: g.props.TOKEN, db_uuid: 'ffff0002', rows: [h2] });
+  const gs = g.sheets['health_' + hm];
+  gs.data[0] = gs.data[0].slice(0, 21);
+  post(g, { ...health, token: g.props.TOKEN, db_uuid: 'ffff0002', rows: [{ ...h1, id: 5 }] });
+  assert.deepStrictEqual(gs.data[0].slice(21), ['Rain_tips', 'Rain_mm', 'RainWindow_s', 'RainTotal_tips', 'Air_C', 'Box_C']);
+  assert.strictEqual(gs.data[gs.data.length - 1][25], 14.5);   // Air_C
+}
 console.log('GAS tests passed');

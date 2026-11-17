@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import sys
 import tempfile
 import threading
@@ -753,6 +754,49 @@ def test_gpio_sensor_without_device_is_port_error():
     with pytest.raises(local_mod.LocalSensorError):
         s.open()
     assert not s.is_open
+
+
+# ---------------------------------------------------------------- 雨量・気温(health の列)
+def test_cycle_records_rain_and_temp(env):
+    from test_env import FakeRain, S, write_w1
+    tmp, gas, emu, _, _ = env
+    w1 = os.path.join(tmp, "w1")
+    write_w1(pathlib.Path(w1), "28-aaaa", "16500")
+    cfg = make_cfg(tmp, emu.port, gas.url, {0: MACS[0]},
+                   extra=f'[rain]\nmm_per_tip = 0.5\n[temp]\nw1_dir = "{w1}"\n')
+    app = App(cfg)
+    fake = FakeRain(mm_per_tip=0.5)
+    fake.open()
+    app.rain = fake
+    fake.feed(1 * S)
+    fake.feed(5 * S)
+    app.radio.open()
+    app.poller.run_cycle(time.time())
+    h = app.store.fetch_unsent("h", 10)[-1]
+    assert (h["rain_tips"], h["rain_mm"], h["rain_total"], h["air_c"], h["box_c"]) == (2, 1.0, 2, 16.5, None)
+    st = app.handle_control("status", {})
+    assert st["rain_open"] is True and st["env"]["air_c"] == 16.5
+    # GAS へも列ごと送られる
+    app.uploader.start()
+    deadline = time.time() + 10
+    while not gas.rows["h"] and time.time() < deadline:
+        time.sleep(0.05)
+    app.uploader.stop_event.set()
+    app.uploader.wake.set()
+    app.uploader.join(5)
+    assert gas.rows["h"][-1]["rain_mm"] == 1.0 and gas.rows["h"][-1]["air_c"] == 16.5
+    app.radio.close()
+
+
+def test_cycle_without_rain_and_temp_keeps_columns_empty(env):
+    tmp, gas, emu, cfg, _ = env
+    app = App(cfg)
+    app.radio.open()
+    app.poller.run_cycle(time.time())
+    h = app.store.fetch_unsent("h", 10)[-1]
+    assert all(h[c] is None for c in ("rain_tips", "rain_mm", "rain_window_s", "rain_total", "air_c", "box_c"))
+    assert app.handle_control("status", {})["rain_open"] is None
+    app.radio.close()
 
 
 # ---------------------------------------------------------------- 分担表(GAS が返す、親機 2 台)

@@ -66,6 +66,22 @@ allow_interfaces = ["lo", "tailscale0"]
 # echo = 24
 # chip = "/dev/gpiochip0"
 
+# 雨量計(転倒ます型、リードスイッチ)。片側を GPIO、もう片側を GND。外付けで 10 kΩを 3.3 V へ、1 kΩを直列、0.1 µF を GND へ
+# 物理ピン 15 = GPIO22、14 = GND。gpiod(libgpiod v2)が要る。研究室で手で傾けて回数が合うか確かめてから使う
+# [rain]
+# pin = 22               # BCM 番号。[local] の trig / echo と重ねない
+# chip = "/dev/gpiochip0"
+# mm_per_tip = 0.2796    # 1 転倒あたりの雨量(mm)。DFRobot SEN0575 の値。水を注いで確かめる
+# debounce_ms = 5        # チャタリング除去。接点が閉じている時間より短くする
+# min_gap_s = 0.5        # これより短い間隔の転倒は数えない(ノイズ対策)
+
+# 温度計(DS18B20、1-Wire)。/boot/firmware/config.txt に dtoverlay=w1-gpio,gpiopin=4 を足して再起動
+# 物理ピン 7 = GPIO4(DQ)、1 = 3.3 V、9 = GND。ls /sys/bus/w1/devices/ に 28-xxxxxxxxxxxx が出れば認識している
+# [temp]
+# w1_dir = "/sys/bus/w1/devices"
+# air = ""               # 気温のプローブの ID。空なら box 以外で最初に見つかった 1 本
+# box = ""               # 箱の中の温度(任意)
+
 # 親機を 2 台置く場合: GAS の「分担」シートで担当のノードだけを測る。表を受け取るまでに測るノードを initial に書く
 # (書かなければ [nodes] 全部)。parent_id は親機ごとに変える(p3 = parent-1、par2 = parent-2)
 # [assign]

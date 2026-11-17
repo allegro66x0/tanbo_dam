@@ -41,6 +41,24 @@ class LocalCfg:
 
 
 @dataclass
+class RainCfg:
+    """転倒ます型雨量計(リードスイッチ)。片側を GPIO、もう片側を GND。転倒のたびに接点が一瞬閉じる。"""
+    pin: int = 22                  # BCM 番号(物理ピン 15)
+    chip: str = "/dev/gpiochip0"
+    mm_per_tip: float = 0.2796     # 1 転倒あたりの雨量(DFRobot SEN0575)。機種ごとに変える
+    debounce_ms: int = 5           # カーネルのチャタリング除去。接点が閉じている時間より短くする
+    min_gap_s: float = 0.5         # これより短い間隔の転倒は数えない(雨では起こらない。ノイズ対策)
+
+
+@dataclass
+class TempCfg:
+    """DS18B20(1-Wire)。/boot/firmware/config.txt に dtoverlay=w1-gpio,gpiopin=4 が要る。"""
+    w1_dir: str = "/sys/bus/w1/devices"
+    air: str = ""                  # 気温のプローブの ID(28-xxxxxxxxxxxx)。空なら box 以外で最初に見つかった 1 本
+    box: str = ""                  # 箱の中の温度(任意)。空なら測らない
+
+
+@dataclass
 class ScheduleCfg:
     interval_s: int = 600                  # 通常運用の周期
     check_interval_s: int = 60             # 設置チェック時の周期
@@ -103,6 +121,8 @@ class Config:
     assign: AssignCfg = field(default_factory=AssignCfg)
     nodes: dict[int, str] = field(default_factory=dict)   # node -> MAC(大文字16桁)
     local: Optional[LocalCfg] = None
+    rain: Optional[RainCfg] = None   # [rain] がなければ雨量は測らない
+    temp: Optional[TempCfg] = None   # [temp] がなければ気温は測らない
 
     def mac_to_node(self) -> dict[str, int]:
         return {mac: n for n, mac in self.nodes.items()}
@@ -150,6 +170,10 @@ def load(path: str | Path) -> Config:
     )
     if raw.get("local") is not None:
         cfg.local = _section(raw, "local", LocalCfg)
+    if raw.get("rain") is not None:
+        cfg.rain = _section(raw, "rain", RainCfg)
+    if raw.get("temp") is not None:
+        cfg.temp = _section(raw, "temp", TempCfg)
     nodes = {}
     for k, v in (raw.get("nodes") or {}).items():
         try:
@@ -184,7 +208,23 @@ def load(path: str | Path) -> Config:
             if cfg.local.trig == cfg.local.echo or not all(
                     0 <= p <= 27 for p in (cfg.local.trig, cfg.local.echo)):
                 raise ConfigError("local.trig / echo は別々の BCM 番号(0〜27)")
-    init = cfg.assign.initial
+    if cfg.rain is not None:
+        r = cfg.rain
+        if not isinstance(r.pin, int) or not 0 <= r.pin <= 27:
+            raise ConfigError("rain.pin は BCM 番号(0〜27)")
+        if cfg.local is not None and cfg.local.type == "gpio" and r.pin in (cfg.local.trig, cfg.local.echo):
+            raise ConfigError(f"rain.pin = {r.pin} は local.trig / echo と重なっています")
+        if not (isinstance(r.mm_per_tip, (int, float)) and r.mm_per_tip > 0):
+            raise ConfigError("rain.mm_per_tip は正の値")
+        if not 0 <= r.debounce_ms <= 100:
+            raise ConfigError("rain.debounce_ms は 0〜100")
+        if not 0 <= r.min_gap_s <= 5:
+            raise ConfigError("rain.min_gap_s は 0〜5 秒")
+    if cfg.temp is not None:
+        t = cfg.temp
+        if t.box and t.box == t.air:
+            raise ConfigError("temp.air と temp.box が同じ ID です")
+    init =cfg.assign.initial
     if init is not None:
         if not isinstance(init, list) or not all(isinstance(n, int) for n in init):
             raise ConfigError("assign.initial はノード番号の配列")

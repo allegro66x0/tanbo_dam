@@ -646,6 +646,15 @@ function renderParent() {
     if (h.batt_v != null) kv.push(["バッテリー", `${h.batt_v.toFixed(2)} V`]);
     if (h.modem_sig != null) kv.push(["電波品質", `${h.modem_sig} %`]);
     if (h.cpu_temp != null) kv.push(["CPU 温度", `${h.cpu_temp.toFixed(1)} ℃`]);
+    if (h.air_c != null) kv.push(["気温", `${h.air_c.toFixed(1)} ℃`]);
+    if (h.box_c != null) kv.push(["箱の中の温度", `${h.box_c.toFixed(1)} ℃`]);
+    if (h.rain_total != null) {
+      // 直近 1 時間: health の行(サイクルごと)の雨量を足す。欠けた区間(雨量計が使えなかった)があれば「以上」
+      const hour = ov.health.filter((c) => c.ts > h.ts - 3600 && c.rain_total != null);
+      const mm = hour.reduce((a, c) => a + (c.rain_mm || 0), 0);
+      const gap = hour.some((c) => c.rain_mm == null);
+      kv.push(["雨量", `直近の区間 ${h.rain_mm == null ? "—" : h.rain_mm.toFixed(1) + " mm"}、1 時間 ${mm.toFixed(1)} mm${gap ? " 以上" : ""}(起動から ${h.rain_total} 回)`]);
+    }
     if (h.disk_free_mb != null) kv.push(["ディスク空き", `${(h.disk_free_mb / 1024).toFixed(1)} GB`]);
     if (h.uptime_s != null) kv.push(["稼働時間", dur(h.uptime_s)]);
     if (h.cycle_ms != null) kv.push(["1サイクルの所要", `${(h.cycle_ms / 1000).toFixed(1)} 秒`]);
@@ -653,6 +662,7 @@ function renderParent() {
   if (svc) {
     kv.push(["時計の同期", svc.clock_synced ? "済み" : svc.clock_synced === false ? "未同期" : "不明"]);
     kv.push(["親機 XBee", svc.radio_open ? (svc.local_mac || "接続中") : "開けていません"]);
+    if (svc.rain_open != null) kv.push(["雨量計", svc.rain_open ? "接続中" : `開けていません${svc.rain_error ? "(" + esc(svc.rain_error) + ")" : ""}`]);
     if (svc.local_node != null) kv.push([`親機の地点のセンサ(ノード ${svc.local_node})`, svc.local_open ? "接続中" : "開けていません"]);
     if (svc.assign) kv.push([`担当(${esc(svc.parent_id || "")})`, (svc.assign.nodes.length ? svc.assign.nodes.join(", ") : "なし") +
       (svc.assign.source === "gas" ? `(GAS の分担表、${when(svc.assign.received_ts)})` : "(初期値。分担表はまだ受け取っていない)")]);

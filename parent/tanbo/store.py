@@ -23,7 +23,11 @@ HEALTH_COLS = [
     "ts", "synced", "boot_id", "uptime_s", "interval_s", "cycle_ms", "n_ok", "n_nodes",
     "cpu_temp", "load1", "mem_avail_mb", "disk_free_mb", "queue_m", "queue_h",
     "batt_v", "modem_sig", "xbee_ai", "upload_err", "fw",
+    "rain_tips", "rain_mm", "rain_window_s", "rain_total", "air_c", "box_c",
 ]
+# 後から足した列(雨量と気温。[rain] / [temp] がない親機では空のまま)
+HEALTH_ADDED = {"rain_tips": "INTEGER", "rain_mm": "REAL", "rain_window_s": "REAL",
+                "rain_total": "INTEGER", "air_c": "REAL", "box_c": "REAL"}
 TABLES = {"m": ("measurements", MEAS_COLS), "h": ("health", HEALTH_COLS)}
 
 SCHEMA = """
@@ -46,7 +50,9 @@ CREATE TABLE IF NOT EXISTS health (
     cycle_ms INTEGER, n_ok INTEGER, n_nodes INTEGER, cpu_temp REAL, load1 REAL,
     mem_avail_mb REAL, disk_free_mb REAL, queue_m INTEGER, queue_h INTEGER,
     batt_v REAL, modem_sig INTEGER, xbee_ai INTEGER, upload_err TEXT, fw TEXT,
-    sent INTEGER NOT NULL DEFAULT 0
+    sent INTEGER NOT NULL DEFAULT 0,
+    rain_tips INTEGER, rain_mm REAL, rain_window_s REAL, rain_total INTEGER,
+    air_c REAL, box_c REAL
 );
 CREATE INDEX IF NOT EXISTS ix_health_unsent ON health(sent, id);
 """
@@ -65,10 +71,11 @@ class Store:
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.execute("PRAGMA synchronous=NORMAL")
             self._db.executescript(SCHEMA)
-            have = {r[1] for r in self._db.execute("PRAGMA table_info(measurements)")}
-            for col, typ in MEAS_ADDED.items():
-                if col not in have:   # 列を足す前の版で作った DB(未送信の行もそのまま残る)
-                    self._db.execute(f"ALTER TABLE measurements ADD COLUMN {col} {typ}")
+            for table, added in (("measurements", MEAS_ADDED), ("health", HEALTH_ADDED)):
+                have = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+                for col, typ in added.items():
+                    if col not in have:   # 列を足す前の版で作った DB(未送信の行もそのまま残る)
+                        self._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
             row = self._db.execute("SELECT value FROM meta WHERE key='db_uuid'").fetchone()
             if row is None:
                 self.db_uuid = uuid.uuid4().hex
