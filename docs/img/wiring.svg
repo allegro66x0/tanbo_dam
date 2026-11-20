@@ -10,7 +10,9 @@
 <text x="355.0" y="64" font-size="14" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">INA228(0x41)</text>
 <text x="355.0" y="84" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">パネルの電圧・電流</text>
 <text x="355.0" y="101" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">裏の A0・VBUS を閉じる</text>
-<text x="278" y="128" font-size="11" text-anchor="start" fill="#4a148c" font-weight="normal" dominant-baseline="middle">VIN+ 左 / VIN− 下</text>
+<text x="245" y="66" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">VIN+</text>
+<text x="352" y="176" font-size="11" text-anchor="start" fill="#4a148c" font-weight="bold" dominant-baseline="middle">VIN−</text>
+<text x="352" y="192" font-size="11" text-anchor="start" fill="#4a148c" font-weight="normal" dominant-baseline="middle">(シャントを通ったパネルの電流)</text>
 <path d="M220 76 L270 76" fill="none" stroke="#e65100" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M345 150 L345 220" fill="none" stroke="#e65100" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M220 100 L240 100 L240 200 L300 200 L300 220" fill="none" stroke="#37474f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
@@ -47,14 +49,17 @@
 <circle cx="520" cy="250" r="3.5" fill="#d32f2f"/>
 <rect x="560" y="200" width="170" height="110" rx="8" fill="#f3e5f5" stroke="#8e24aa" stroke-width="1.5"/>
 <text x="645.0" y="232" font-size="14" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">INA219(0x40)</text>
-<text x="645.0" y="252" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">LOAD の電圧</text>
-<text x="645.0" y="269" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">= 電池の電圧</text>
-<text x="540" y="216" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">Vin+</text>
-<text x="540" y="268" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">Vin−</text>
+<text x="645.0" y="252" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">LOAD+ の電圧を測る</text>
+<text x="645.0" y="269" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">Vin+ と Vin− は短絡</text>
+<text x="540" y="216" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">Vin+</text>
+<text x="540" y="268" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">Vin−</text>
+<text x="446" y="216" font-size="11" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">細い線で可</text>
+<text x="560" y="324" font-size="12" text-anchor="start" fill="#d32f2f" font-weight="bold" dominant-baseline="middle">注意: LOAD− は INA219 につながない</text>
+<text x="560" y="342" font-size="11" text-anchor="start" fill="#d32f2f" font-weight="normal" dominant-baseline="middle">(Vin+ と Vin− の間は 0.1 Ω。つなぐとショート)</text>
 <text x="470" y="290" font-size="11" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">LOAD− は照度計へ(右下)</text>
 <path d="M440 276 L462 276" fill="none" stroke="#37474f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M440 350 L530 350 L530 400 L560 400" fill="none" stroke="#78909c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="452" y="338" font-size="11" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">USB 5 V(Pi の電源)</text>
+<text x="452" y="338" font-size="11" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">USB 5 V(電源)</text>
 <path d="M440 60 L462 60" fill="none" stroke="#7b1fa2" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="466" y="60" font-size="11" text-anchor="start" fill="#7b1fa2" font-weight="normal" dominant-baseline="middle">VCC → 17 番 3.3 V</text>
 <path d="M730 214 L752 214" fill="none" stroke="#7b1fa2" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
@@ -116,7 +121,7 @@
 <text x="1025.0" y="531.0" font-size="14" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">I2C の 4 本</text>
 <text x="1025.0" y="551.0" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">INA219・INA228 の</text>
 <text x="1025.0" y="568.0" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">VCC・GND・SDA・SCL へ</text>
-<text x="1025.0" y="585.0" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">(VCC は必ず 3.3 V)</text>
+<text x="1025.0" y="585.0" font-size="12" text-anchor="middle" fill="#4a148c" font-weight="normal" dominant-baseline="middle">VCC は必ず 3.3 V。GND が測る基準</text>
 <path d="M794 616 L900 616" fill="none" stroke="#1e88e5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="847" y="607" font-size="11" text-anchor="middle" fill="#1e88e5" font-weight="normal" dominant-baseline="middle">線 A(保護)</text>
 <path d="M794 642 L900 642" fill="none" stroke="#37474f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>

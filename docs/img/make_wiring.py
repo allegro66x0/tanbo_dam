@@ -85,7 +85,9 @@ def build() -> str:
     t(214, 76, "+", 13, "end", "#8a3a00", "bold")
     t(214, 100, "−", 13, "end", "#8a3a00", "bold")
     box(270, 40, 170, 110, "ina", "INA228(0x41)", ["パネルの電圧・電流", "裏の A0・VBUS を閉じる"], ty=64)
-    t(278, 128, "VIN+ 左 / VIN− 下", 11, "start", "#4a148c")
+    t(245, 66, "VIN+", 11, "middle", "#4a148c", "bold")
+    t(352, 176, "VIN−", 11, "start", "#4a148c", "bold")
+    t(352, 192, "(シャントを通ったパネルの電流)", 11, "start", "#4a148c")
     # パネル + → INA228 VIN+ → VIN− → PV+
     wire([(220, 76), (270, 76)], PV, 3)
     wire([(345, 150), (345, 220)], PV, 3)
@@ -118,15 +120,18 @@ def build() -> str:
     wire([(520, 226), (560, 226)], RED, 2)
     wire([(520, 256), (560, 256)], RED, 2)
     dot(520, 250, RED)
-    box(560, 200, 170, 110, "ina", "INA219(0x40)", ["LOAD の電圧", "= 電池の電圧"], ty=232)
-    t(540, 216, "Vin+", 11, "middle", "#4a148c")
-    t(540, 268, "Vin−", 11, "middle", "#4a148c")
+    box(560, 200, 170, 110, "ina", "INA219(0x40)", ["LOAD+ の電圧を測る", "Vin+ と Vin− は短絡"], ty=232)
+    t(540, 216, "Vin+", 11, "middle", "#4a148c", "bold")
+    t(540, 268, "Vin−", 11, "middle", "#4a148c", "bold")
+    t(446, 216, "細い線で可", 11, "start", "#455a64")
+    t(560, 324, "注意: LOAD− は INA219 につながない", 12, "start", RED, "bold")
+    t(560, 342, "(Vin+ と Vin− の間は 0.1 Ω。つなぐとショート)", 11, "start", RED)
     t(470, 290, "LOAD− は照度計へ(右下)", 11, "start", "#455a64")
     wire([(440, 276), (462, 276)], BLACK, 2)
 
     # USB → Pi
     wire([(440, 350), (530, 350), (530, 400), (560, 400)], USB, 3)
-    t(452, 338, "USB 5 V(Pi の電源)", 11, "start", "#455a64")
+    t(452, 338, "USB 5 V(電源)", 11, "start", "#455a64")
 
     # I2C の 4 本(INA228・INA219 から Pi へ)。線を引かず行き先を書く
     for i, (name, pin) in enumerate([("VCC", "17 番 3.3 V"), ("GND", "6 番"), ("SDA", "3 番"), ("SCL", "5 番")]):
@@ -160,7 +165,7 @@ def build() -> str:
     for y, color, label in [(500, AMBER, "VCC"), (526, PURPLE, "SDA"), (552, PURPLE, "SCL"), (578, BLACK, "GND")]:
         wire([(794, y), (900, y)], color, 2)
         t(847, y - 9, label, 11, "middle", color)
-    box(900, 488, 250, 104, "ina", "I2C の 4 本", ["INA219・INA228 の", "VCC・GND・SDA・SCL へ", "(VCC は必ず 3.3 V)"])
+    box(900, 488, 250, 104, "ina", "I2C の 4 本", ["INA219・INA228 の", "VCC・GND・SDA・SCL へ", "VCC は必ず 3.3 V。GND が測る基準"])
     # 雨量計
     for y, color, label in [(616, BLUE, "線 A(保護)"), (642, BLACK, "線 B")]:
         wire([(794, y), (900, y)], color, 2)
