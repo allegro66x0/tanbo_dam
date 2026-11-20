@@ -201,8 +201,8 @@
 
 1. 0 の確かめ(コントローラーのマイナス、雨量計の中)と、4 の確かめ(LOAD を切ると USB も切れるか、LOAD のモード、Pi の GND と電池 −)
 2. DS18B20: 配線 → overlay → `cat /sys/bus/w1/devices/28-*/temperature`。氷水で約 0 ℃(**2026-11-18 に p3 で認識・読み取りまで済み**。室温の温度計との比較が残り)
-3. 雨量計: 配線 → `gpiomon` で手で傾けて 10 回 → 水を注いで mm_per_tip を確かめる
-4. I2C: `sudo raspi-config nonint do_i2c 0` → **12 V をつながずに** INA219 の VCC・GND・SDA・SCL だけつなぐ → `i2cdetect -y 1` で 0x40 →
+3. 雨量計: 配線 → `gpiomon` で手で傾けて 10 回 → 水を注いで mm_per_tip を確かめる(**2026-11-20 に p3 で 10 回 → 10 回まで済み**。接点 85〜117 ms、跳ねは 1 ms 以内。水と保護の部品が残り)
+4. I2C(**INA219 は 2026-11-20 に p3 で済み**: 12.50 V、テスターの 12.55 V より 0.04 V 低い。結果は pi_notes): `sudo raspi-config nonint do_i2c 0` → **12 V をつながずに** INA219 の VCC・GND・SDA・SCL だけつなぐ → `i2cdetect -y 1` で 0x40 →
    最後に LOAD + をヒューズ経由で Vin+ / Vin− へ → テスターの電池の電圧と比べて差を記録。次に INA228(A0・VBUS を閉じてから)→ 0x41
 5. 照度計: 12 V と ALIENTEK をつなぎ、上の要求を送って応答が返るか(室内で数百〜千 lux 程度)
 6. `/etc/tanbo/parent.toml` に `[rain]`・`[temp]`・`[health] ina219_*` を書き、`[upload]` を試験用の送り先にしてからサービスを動かす
