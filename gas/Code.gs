@@ -23,11 +23,11 @@
  *       (実行ユーザー: 自分、アクセス: 全員)
  *
  * 表示用の画面(Dashboard.html): 同じプロジェクトをもう 1 つ「アクセス: 自分のみ」でデプロイし、その URL を開く。
- *   持ち主が開いたときだけ画面を出す(それ以外は今までどおりバージョンの JSON)。最新の状態・親機の状態を見て、分担を変えられる。
+ *   持ち主が開いたときだけ画面を出す(それ以外は今までどおりバージョンの JSON)。最新の状態・親機の状態・過去のデータのグラフ(dashHistory)を見て、分担を変えられる。
  *   親機の操作画面へのリンクはスクリプトプロパティ PARENT_LINKS に置く(公開リポジトリにホスト名を書かないため)。画面から編集できる。
  */
 
-const VERSION = '2.5.0';
+const VERSION = '2.6.0';
 const SPREADSHEET_ID = '1UDnr3DmX6d8fwvJzFMTeNSNxzkm9DyW7RCXji2xLfSQ';   // tambo_data2
 const TZ = 'Asia/Tokyo';
 const SHEET_LATEST = '最新';
@@ -537,6 +537,127 @@ function dashSetLinks(links) {
   });
   PropertiesService.getScriptProperties().setProperty('PARENT_LINKS', JSON.stringify(out));
   return dashData();
+}
+
+// ------------------------------------------------------------------ dashboard: 過去のデータ(グラフ)
+
+const HIST_MAX_DAYS = 120;
+const HIST_TARGET_POINTS = 800;                                  // 1 本の線あたりの点の数の目安
+const HIST_BUCKETS_MIN = [10, 20, 30, 60, 120, 180, 360, 720, 1440];
+
+/** [startMs, endMs) にかかる月(JST)の 'yyyy-MM' を古い順に返す。 */
+function monthsBetween_(startMs, endMs) {
+  const out = [];
+  let m = Utilities.formatDate(new Date(startMs), TZ, 'yyyy-MM');
+  const last = Utilities.formatDate(new Date(endMs - 1), TZ, 'yyyy-MM');
+  for (let i = 0; i < 24; i++) {
+    out.push(m);
+    if (m === last) break;
+    let y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) + 1;
+    if (mo > 12) { mo = 1; y += 1; }
+    m = y + '-' + (mo < 10 ? '0' : '') + mo;
+  }
+  return out;
+}
+
+/** 月別シートの 2 行目以降の先頭 ncol 列。列の少ない古いシートは足りない列を '' で埋める。 */
+function readRows_(sh, ncol) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  const have = Math.min(ncol, Math.max(sh.getLastColumn(), 1));
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, have).getValues();
+  if (have < ncol) v.forEach(function (r) { while (r.length < ncol) r.push(''); });
+  return v;
+}
+
+function round1_(x) {
+  return Math.round(x * 10) / 10;
+}
+
+/**
+ * 画面のグラフ用: 期間 [endMs - days, endMs) の距離(ノードごと)と、雨量・温度(親機ごと)。
+ * 長い期間は時間の区切り(bucketMin)ごとにまとめる。点は [区切りの始まり ms, 平均, 最小, 最大, OK 数, 失敗数]。
+ * 距離の平均・最小・最大は OK の行の Dist20_cm だけから。雨量は区切りの中の合計、温度は平均。
+ */
+function dashHistory(days, endMs) {
+  requireOwner_();
+  days = Number(days);
+  if (!(days > 0)) days = 7;
+  days = Math.min(days, HIST_MAX_DAYS);
+  const now = Date.now();
+  endMs = Number(endMs) > 0 ? Math.min(Number(endMs), now) : now;
+  const startMs = endMs - days * 86400000;
+  let bucketMin = HIST_BUCKETS_MIN[HIST_BUCKETS_MIN.length - 1];
+  for (let i = 0; i < HIST_BUCKETS_MIN.length; i++) {
+    if ((endMs - startMs) / (HIST_BUCKETS_MIN[i] * 60000) <= HIST_TARGET_POINTS) { bucketMin = HIST_BUCKETS_MIN[i]; break; }
+  }
+  const bucketMs = bucketMin * 60000;
+  // 区切りは JST の 0 時にそろえる(1 日の区切りが日付と合うように)
+  const offset = 9 * 3600000;
+  const bucketOf = function (t) { return Math.floor((t + offset) / bucketMs) * bucketMs - offset; };
+
+  const ss = ss_();
+  const months = monthsBetween_(startMs, endMs);
+  const timeOf = function (x) {
+    if (x instanceof Date) return x.getTime();
+    return null;
+  };
+
+  // 距離: data_ の Timestamp(A), Node(C), Status(D), Dist20_cm(E)
+  const nodeB = {};   // node -> bucket -> [sum, min, max, nOk, nFail]
+  months.forEach(function (m) {
+    readRows_(ss.getSheetByName('data_' + m), 5).forEach(function (r) {
+      const t = timeOf(r[0]);
+      if (t === null || t < startMs || t >= endMs) return;
+      const node = nodeNum_(r[2]);
+      if (node === null) return;
+      const b = bucketOf(t);
+      const byB = nodeB[node] = nodeB[node] || {};
+      const a = byB[b] = byB[b] || [0, Infinity, -Infinity, 0, 0];
+      const d = num_(r[4]);
+      if (OK_STATUSES[String(r[3])] && d !== null) {
+        a[0] += d; a[1] = Math.min(a[1], d); a[2] = Math.max(a[2], d); a[3] += 1;
+      } else {
+        a[4] += 1;
+      }
+    });
+  });
+  const series = {};
+  Object.keys(nodeB).forEach(function (node) {
+    series[node] = Object.keys(nodeB[node]).map(Number).sort(function (a, b) { return a - b; }).map(function (b) {
+      const a = nodeB[node][b];
+      return a[3] ? [b, round1_(a[0] / a[3]), round1_(a[1]), round1_(a[2]), a[3], a[4]] : [b, null, null, null, 0, a[4]];
+    });
+  });
+
+  // 親機の地点の雨量・温度: health_ の Timestamp(A), Parent(U), Rain_mm(W), Air_C(Z), Box_C(AA)
+  const envB = {};    // pid -> bucket -> [rainSum, nRain, airSum, nAir, boxSum, nBox]
+  months.forEach(function (m) {
+    readRows_(ss.getSheetByName('health_' + m), HEALTH_HEADER.length).forEach(function (r) {
+      const t = timeOf(r[0]);
+      if (t === null || t < startMs || t >= endMs) return;
+      const pid = String(r[20] || DEFAULT_PARENT).trim();
+      const b = bucketOf(t);
+      const byB = envB[pid] = envB[pid] || {};
+      const a = byB[b] = byB[b] || [0, 0, 0, 0, 0, 0];
+      [[22, 0], [25, 2], [26, 4]].forEach(function (p) {
+        const x = num_(r[p[0]]);
+        if (x !== null) { a[p[1]] += x; a[p[1] + 1] += 1; }
+      });
+    });
+  });
+  const env = {};
+  Object.keys(envB).forEach(function (pid) {
+    const bs = Object.keys(envB[pid]).map(Number).sort(function (a, b) { return a - b; });
+    const pick = function (k, mean, scale) {   // scale: 10 なら 0.1 まで、100 なら 0.01 まで
+      return bs.filter(function (b) { return envB[pid][b][k + 1] > 0; }).map(function (b) {
+        const a = envB[pid][b];
+        return [b, Math.round((mean ? a[k] / a[k + 1] : a[k]) * scale) / scale];
+      });
+    };
+    env[pid] = { rain: pick(0, false, 100), air: pick(2, true, 10), box: pick(4, true, 10) };
+  });
+
+  return { start: startMs, end: endMs, now: now, days: days, bucketMin: bucketMin, series: series, env: env };
 }
 
 // ------------------------------------------------------------------ alert

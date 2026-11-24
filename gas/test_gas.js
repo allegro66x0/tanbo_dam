@@ -566,4 +566,68 @@ assert.strictEqual(env.opened[env.opened.length - 1], 'other');
   assert.deepStrictEqual(gs.data[0].slice(21), ['Rain_tips', 'Rain_mm', 'RainWindow_s', 'RainTotal_tips', 'Air_C', 'Box_C']);
   assert.strictEqual(gs.data[gs.data.length - 1][25], 14.5);   // Air_C
 }
+// ---------------------------------------------------------------- 過去のデータ(グラフ、v2.6.0)
+{
+  const e = makeEnv();
+  e.ctx.setup();
+  const tok = e.props.TOKEN;
+  const base = meas.rows[0];
+  // 2026-10-31 23:00 JST から 10 分ごとに 3 時間(月をまたぐ)。node 2 は 1 回失敗、node 4 は 0 時台に測れなかった
+  const t0 = Date.UTC(2026, 9, 31, 14, 0) / 1000;
+  const rows = [];
+  let id = 1;
+  for (let k = 0; k < 18; k++) {
+    const ts = t0 + k * 600;
+    rows.push({ ...base, id: id++, ts, node: 2, status: k === 3 ? 'NO_ECHO' : 'OK', dist_cm: k === 3 ? null : 50 + k });
+    const miss = k >= 6 && k < 12;
+    rows.push({ ...base, id: id++, ts, node: 4, status: miss ? 'TIMEOUT' : 'OK', dist_cm: miss ? null : 30 });
+  }
+  assert.ok(post(e, { ...meas, token: tok, db_uuid: 'abcd0001', rows }).ok);
+  const hrows = [];
+  for (let k = 0; k < 18; k++) {
+    hrows.push({ ...health.rows[0], id: k + 1, ts: t0 + k * 600 + 5, rain_mm: k < 6 ? 0.28 : 0, air_c: 10 + k / 10, box_c: k % 2 ? 20 : null });
+  }
+  assert.ok(post(e, { ...health, token: tok, parent_id: 'parent-2', db_uuid: 'abcd0002', rows: hrows }).ok);
+  assert.ok(e.sheets['data_2026-10'] && e.sheets['data_2026-11']);
+
+  assert.throws(() => e.ctx.dashHistory(1, 0), /持ち主/);
+  e.activeUser = 'me@example.com';
+  const end = (t0 + 3 * 3600) * 1000;
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+
+  // 1 日: 10 分ごと(そのまま)
+  const d1 = plain(e.ctx.dashHistory(1, end));
+  assert.strictEqual(d1.bucketMin, 10);
+  assert.strictEqual(d1.end, end);
+  assert.strictEqual(d1.start, end - 86400000);
+  assert.strictEqual(d1.series[2].length, 18);
+  assert.deepStrictEqual(d1.series[2][0], [t0 * 1000, 50, 50, 50, 1, 0]);
+  assert.deepStrictEqual(d1.series[2][3], [(t0 + 1800) * 1000, null, null, null, 0, 1]);   // 失敗だけの区切り
+  assert.strictEqual(d1.series[4].filter((p) => p[1] === null).length, 6);
+  assert.deepStrictEqual(Object.keys(d1.env), ['parent-2']);
+  assert.strictEqual(d1.env['parent-2'].rain.length, 18);
+  assert.strictEqual(d1.env['parent-2'].rain[0][1], 0.28);
+  assert.strictEqual(d1.env['parent-2'].box.length, 9);                                  // 空の Box_C は点にしない
+  assert.ok(!('batt' in d1.env['parent-2']));
+
+  // 30 日: 1 時間ごと。区切りは JST の正時にそろう。平均・最小・最大、雨量は合計
+  const d30 = plain(e.ctx.dashHistory(30, end));
+  assert.strictEqual(d30.bucketMin, 60);
+  const s2 = d30.series[2];
+  assert.deepStrictEqual(s2.map((p) => p[0]), [t0 * 1000, (t0 + 3600) * 1000, (t0 + 7200) * 1000]);
+  assert.deepStrictEqual(s2[0], [t0 * 1000, 52.4, 50, 55, 5, 1]);                        // 50,51,52,54,55
+  assert.deepStrictEqual(s2[1], [(t0 + 3600) * 1000, 58.5, 56, 61, 6, 0]);
+  assert.deepStrictEqual(d30.series[4][1], [(t0 + 3600) * 1000, null, null, null, 0, 6]);
+  assert.deepStrictEqual(d30.env['parent-2'].rain.map((p) => p[1]), [1.68, 0, 0]);
+  assert.strictEqual(d30.env['parent-2'].air[0][1], 10.3);
+
+  // 期間の外は入らない。期間は 120 日まで、終わりは今より先にならない
+  const early = plain(e.ctx.dashHistory(1, (t0 + 3600) * 1000));
+  assert.strictEqual(early.series[2].length, 6);
+  const far = plain(e.ctx.dashHistory(1000, 0));
+  assert.strictEqual(far.days, 120);
+  assert.ok(far.end <= Date.now() && far.end > Date.now() - 60000);
+  assert.strictEqual(far.bucketMin, 360);
+  assert.ok(plain(e.ctx.dashHistory('x', 0)).days === 7);
+}
 console.log('GAS tests passed');

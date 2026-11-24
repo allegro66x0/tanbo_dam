@@ -8,12 +8,14 @@
     --bg: #f6f7f5; --card: #ffffff; --ink: #1d2320; --sub: #5d6862; --line: #dfe3df;
     --accent: #2f6f4f; --ok: #2e7d4f; --ok-bg: #e3f2e8; --warn: #9a6a00; --warn-bg: #fdf1d6;
     --bad: #b3261e; --bad-bg: #fbe4e2; --mute: #7a847e; --mute-bg: #eceeec;
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #141816; --card: #1d2320; --ink: #e6ebe7; --sub: #a3aea7; --line: #313a35;
       --accent: #7cc49d; --ok: #7cc49d; --ok-bg: #1f3a2b; --warn: #e6c26b; --warn-bg: #3d3218;
       --bad: #f0928b; --bad-bg: #44211f; --mute: #8d9891; --mute-bg: #2a312d;
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
     }
   }
   * { box-sizing: border-box; }
@@ -61,6 +63,31 @@
   #msg.show { display: block; }
   .add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
   .add input[type=number] { width: 80px; }
+  .hist-ctl { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; border-right: 1px solid var(--line); padding: 3px 10px; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .seg button.on { color: #10261a; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px 2px 8px; font-size: 13px; cursor: pointer; background: var(--card); }
+  .chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .chip.off { opacity: .45; } .chip.off i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--mute); }
+  .chart { position: relative; margin-top: 6px; }
+  .chart h3 { font-size: 13px; font-weight: 600; margin: 10px 0 2px; }
+  .chart h3 span { color: var(--sub); font-weight: 400; }
+  .chart svg { display: block; width: 100%; touch-action: pan-y; }
+  .chart .axis text { fill: var(--sub); font-size: 11px; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .band { opacity: .16; }
+  .chart .pt { stroke: var(--card); stroke-width: 2; }
+  .chart .cross { stroke: var(--sub); stroke-width: 1; }
+  .chart .empty { fill: var(--sub); font-size: 13px; }
+  .tip { position: absolute; top: 24px; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; }
+  .tip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  .tip b { font-variant-numeric: tabular-nums; }
   @media (max-width: 760px) {
     .wrap { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
     header { order: -2; }
@@ -90,6 +117,21 @@
     <section>
       <h2>ノードの最新の状態</h2>
       <div class="scroll"><table id="nodes"></table></div>
+    </section>
+    <section id="histSec">
+      <h2>過去のデータ</h2>
+      <div class="hist-ctl">
+        <span class="seg" id="histDays">
+          <button data-d="1">1日</button><button data-d="3">3日</button><button data-d="7">7日</button><button data-d="30">30日</button><button data-d="90">90日</button>
+        </span>
+        <span class="seg"><button id="histPrev" title="前の期間">◀</button><button id="histNext" title="次の期間">▶</button><button id="histNow">今</button></span>
+        <span class="sub" id="histRange"></span>
+      </div>
+      <div class="chips" id="histNodes"></div>
+      <div class="chart" id="chDist"><h3>センサから水面までの距離 <span>cm・上ほど水位が高い</span></h3><svg></svg><div class="tip" hidden></div></div>
+      <div class="chart" id="chRain" hidden><h3>雨量 <span id="rainUnit">mm</span></h3><svg></svg><div class="tip" hidden></div></div>
+      <div class="chart" id="chTemp" hidden><h3>温度 <span>℃</span></h3><div class="chips" id="tempKeys"></div><svg></svg><div class="tip" hidden></div></div>
+      <div class="sub" id="histNote" style="margin-top:6px"></div>
     </section>
     <section>
       <h2>分担(どの親機が測るか)</h2>
@@ -184,6 +226,9 @@
       try { f(); } catch (e) { errs.push(e && e.message || String(e)); }
     });
     if (errs.length) show('表示の一部に失敗しました: ' + errs.join(' / '), 'bad');
+    // グラフ: 初回に読む。最新の期間を見ているときは 10 分ごとに読み直す
+    if (!H.data || (H.end === null && Date.now() - H.fetched > 10 * 60000)) loadHist();
+    else renderHist();
   }
 
   function renderParents() {
@@ -341,6 +386,239 @@
         .withFailureHandler(fail).dashSetLinks(links);
     });
   }
+
+  // ---------------------------------------------------------------- 過去のデータ(グラフ)
+  var H = { days: 7, end: null, data: null, hidden: {}, fetched: 0, busy: false };
+  var DAY = 86400000, JST = 9 * 3600000;
+
+  function jst(ms) { var d = new Date(ms + JST); return { mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() }; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtT(ms, date) { var j = jst(ms); return (date ? j.mo + '/' + j.d + ' ' : '') + j.h + ':' + pad2(j.mi); }
+  function bucketText(min) { return min < 60 ? min + ' 分' : min < 1440 ? min / 60 + ' 時間' : '1 日'; }
+  function seriesColor(i) { return 'var(--s' + (i % 8 + 1) + ')'; }
+
+  // 色はノードに付ける(表示・非表示を切り替えても、ほかのノードの色は変わらない)
+  function allNodes() {
+    var set = {};
+    if (D) { D.nodes.forEach(function (n) { set[n.node] = 1; }); D.assign.forEach(function (a) { set[a.node] = 1; }); }
+    if (H.data) Object.keys(H.data.series).forEach(function (k) { set[k] = 1; });
+    return Object.keys(set).map(Number).sort(function (a, b) { return a - b; });
+  }
+
+  function loadHist() {
+    if (H.busy) return;
+    H.busy = true;
+    document.getElementById('histRange').textContent = '読み込み中…';
+    google.script.run.withSuccessHandler(function (d) {
+      H.busy = false; H.data = d; H.fetched = Date.now(); renderHist();
+    }).withFailureHandler(function (err) {
+      H.busy = false; document.getElementById('histRange').textContent = '';
+      show('過去のデータの読み込みに失敗しました: ' + (err && err.message || err), 'bad');
+    }).dashHistory(H.days, H.end);
+  }
+
+  function renderHist() {
+    document.querySelectorAll('#histDays button').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-d')) === H.days); });
+    var d = H.data;
+    if (!d) return;
+    document.getElementById('histNext').disabled = H.end === null;
+    document.getElementById('histNow').disabled = H.end === null;
+    document.getElementById('histRange').textContent = fmtT(d.start, true) + ' 〜 ' + fmtT(d.end, true) +
+      (d.bucketMin > 10 ? '(' + bucketText(d.bucketMin) + 'ごとの平均)' : '');
+
+    var nodes = allNodes();
+    var chips = document.getElementById('histNodes');
+    chips.innerHTML = nodes.map(function (n, i) {
+      var has = d.series[n] && d.series[n].some(function (p) { return p[1] != null; });
+      return '<span class="chip' + (H.hidden[n] ? ' off' : '') + '" data-node="' + n + '" title="クリックで表示・非表示">' +
+        '<i style="background:' + seriesColor(i) + '"></i>node ' + esc(n) + (has ? '' : ' <span class="sub">記録なし</span>') + '</span>';
+    }).join('');
+    chips.querySelectorAll('.chip').forEach(function (c) {
+      c.addEventListener('click', function () { var n = c.getAttribute('data-node'); H.hidden[n] = !H.hidden[n]; renderHist(); });
+    });
+
+    var lines = [];
+    nodes.forEach(function (n, i) {
+      if (H.hidden[n] || !d.series[n]) return;
+      lines.push({ name: 'node ' + n, color: seriesColor(i), pts: d.series[n], fails: true });
+    });
+    var bucketMs = d.bucketMin * 60000;
+    drawChart(document.getElementById('chDist'), { t0: d.start, t1: d.end, bucketMs: bucketMs, lines: lines,
+      invert: true, band: lines.length === 1, unit: 'cm', minSpan: 4, height: 240,
+      empty: lines.length ? 'この期間の記録はありません' : 'ノードが選ばれていません' });
+
+    var pids = Object.keys(d.env).sort();
+    var rains = pids.filter(function (p) { return d.env[p].rain.length; }).map(function (p, i) {
+      return { name: parentName(p), color: seriesColor(i), pts: d.env[p].rain };
+    });
+    var chR = document.getElementById('chRain');
+    chR.hidden = !rains.length;
+    if (rains.length) {
+      document.getElementById('rainUnit').textContent = 'mm・' + bucketText(d.bucketMin) + 'ごとの合計' +
+        (rains.length === 1 ? '(' + rains[0].name + ')' : '');
+      drawChart(chR, { t0: d.start, t1: d.end, bucketMs: bucketMs, bars: rains, zeroBase: true, unit: 'mm', digits: 2, minSpan: 1, height: 140 });
+    }
+
+    var temps = [];
+    pids.forEach(function (p) {
+      [['air', '外気'], ['box', '箱の中']].forEach(function (k) {
+        if (d.env[p][k[0]].length) temps.push({ name: (pids.length > 1 ? parentName(p) + ' ' : '') + k[1], pts: d.env[p][k[0]] });
+      });
+    });
+    temps.forEach(function (t, i) { t.color = seriesColor(i); });
+    var chT = document.getElementById('chTemp');
+    chT.hidden = !temps.length;
+    if (temps.length) {
+      document.getElementById('tempKeys').innerHTML = temps.map(function (t) {
+        return '<span class="chip" style="cursor:default"><i style="background:' + t.color + '"></i>' + esc(t.name) + '</span>';
+      }).join('');
+      drawChart(chT, { t0: d.start, t1: d.end, bucketMs: bucketMs, lines: temps, unit: '℃', minSpan: 4, height: 160 });
+    }
+    document.getElementById('histNote').textContent = '線の切れ目は記録がないか測れなかった時間、距離のグラフの下の短い縦線は測れなかった区切り。' +
+      '1 つのノードだけを表示すると、区切りの中の最小〜最大を帯で出します。細かい値はスプレッドシートの data_ / health_ シートにあります。';
+  }
+
+  function niceStep(range, target) {
+    var raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+  }
+
+  /** 折れ線(lines)か棒(bars)のグラフ。点は [区切りの始まり ms, 値, 最小, 最大, OK 数, 失敗数]。 */
+  function drawChart(box, c) {
+    var svg = box.querySelector('svg'), tip = box.querySelector('.tip');
+    var W = Math.max(svg.clientWidth || box.clientWidth || 600, 280), Ht = c.height || 200;
+    var L = 44, R = 12, T = 10, B = 24, pw = W - L - R, ph = Ht - T - B;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + Ht);
+    svg.setAttribute('height', Ht);
+    tip.hidden = true;
+    var lines = c.lines || [], bars = c.bars || [];
+    var vals = [];
+    lines.concat(bars).forEach(function (s) {
+      s.pts.forEach(function (p) {
+        if (p[1] == null) return;
+        vals.push(p[1]);
+        if (c.band && p[2] !== null && p[2] !== undefined) vals.push(p[2], p[3]);
+      });
+    });
+    if (!vals.length) {
+      svg.innerHTML = '<text class="empty" x="' + W / 2 + '" y="' + Ht / 2 + '" text-anchor="middle">' + esc(c.empty || 'この期間の記録はありません') + '</text>';
+      return;
+    }
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (c.zeroBase) lo = 0;
+    if (hi - lo < c.minSpan) {
+      if (c.zeroBase) hi = lo + c.minSpan;
+      else { var mid = (hi + lo) / 2; lo = mid - c.minSpan / 2; hi = mid + c.minSpan / 2; }
+    }
+    var padv = (hi - lo) * 0.08;
+    hi += padv; if (!c.zeroBase) lo -= padv;
+    var t0 = c.t0, t1 = c.t1, span = t1 - t0;
+    var x = function (t) { return L + (t - t0) / span * pw; };
+    var y = function (v) { return c.invert ? T + (v - lo) / (hi - lo) * ph : T + (hi - v) / (hi - lo) * ph; };
+
+    var g = '', ys = niceStep(hi - lo, 4);
+    for (var v = Math.ceil(lo / ys) * ys; v <= hi + 1e-9; v += ys) {
+      g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' +
+        '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + (+v.toFixed(2)) + '</text>';
+    }
+    var maxTicks = Math.max(2, Math.floor(pw / 56));
+    var steps = [3600000, 3 * 3600000, 6 * 3600000, 12 * 3600000, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY, 28 * DAY];
+    var xs = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) if (span / steps[i] <= maxTicks) { xs = steps[i]; break; }
+    for (var t = Math.ceil((t0 + JST) / xs) * xs - JST; t <= t1; t += xs) {
+      var j = jst(t), lab = (xs >= DAY || (j.h === 0 && j.mi === 0)) ? j.mo + '/' + j.d : j.h + '時';
+      g += '<line class="grid" x1="' + x(t) + '" x2="' + x(t) + '" y1="' + (T + ph) + '" y2="' + (T + ph + 4) + '"/>' +
+        '<text x="' + x(t) + '" y="' + (Ht - 6) + '" text-anchor="middle">' + lab + '</text>';
+    }
+
+    var body = '', gapMax = c.bucketMs * 2.5, half = c.bucketMs / 2;   // 線の点は区切りの真ん中に置く
+    lines.forEach(function (s) {
+      var segs = [], cur = [], prev = null;
+      s.pts.forEach(function (p) {
+        if (p[1] == null) { if (cur.length) segs.push(cur); cur = []; prev = null; return; }
+        if (prev !== null && p[0] - prev > gapMax) { segs.push(cur); cur = []; }
+        cur.push(p); prev = p[0];
+      });
+      if (cur.length) segs.push(cur);
+      segs.forEach(function (sg) {
+        if (c.band && sg.length > 1) {
+          body += '<path class="band" fill="' + s.color + '" d="M' + sg.map(function (p) { return x(p[0] + half) + ',' + y(p[2]); }).join('L') +
+            'L' + sg.slice().reverse().map(function (p) { return x(p[0] + half) + ',' + y(p[3]); }).join('L') + 'Z"/>';
+        }
+        if (sg.length > 1) body += '<path class="line" stroke="' + s.color + '" d="M' + sg.map(function (p) { return x(p[0] + half) + ',' + y(p[1]); }).join('L') + '"/>';
+        else body += '<circle class="pt" fill="' + s.color + '" r="4" cx="' + x(sg[0][0] + half) + '" cy="' + y(sg[0][1]) + '"/>';
+      });
+      if (s.fails) {
+        s.pts.forEach(function (p) {
+          if (p[5] > 0 && p[4] === 0) body += '<line stroke="' + s.color + '" stroke-width="2" x1="' + x(p[0] + half) + '" x2="' + x(p[0] + half) +
+            '" y1="' + (T + ph - 7) + '" y2="' + (T + ph) + '"/>';
+        });
+      }
+    });
+    var bw = Math.max(1, c.bucketMs / span * pw - 1) / Math.max(bars.length, 1);
+    bars.forEach(function (s, k) {
+      s.pts.forEach(function (p) {
+        if (!(p[1] > 0)) return;
+        var top = y(p[1]), h = Math.max(1, y(0) - top);
+        body += '<rect fill="' + s.color + '" x="' + (x(p[0]) + k * bw) + '" y="' + top + '" width="' + Math.max(bw - (bw > 3 ? 1 : 0), 1) +
+          '" height="' + h + '" rx="' + Math.min(2, bw / 3) + '"/>';
+      });
+    });
+    svg.innerHTML = '<g class="axis">' + g + '</g>' + body +
+      '<line class="cross" y1="' + T + '" y2="' + (T + ph) + '" visibility="hidden"/>' +
+      '<rect class="hit" x="' + L + '" y="0" width="' + pw + '" height="' + Ht + '" fill="transparent"/>';
+
+    // なぞると、その区切りの全系列の値
+    var all = lines.concat(bars), maps = all.map(function (s) {
+      var m = {}; s.pts.forEach(function (p) { m[p[0]] = p; }); return m;
+    });
+    var cross = svg.querySelector('.cross'), hit = svg.querySelector('.hit');
+    var long = span > 1.5 * DAY;
+    var move = function (ev) {
+      var rect = svg.getBoundingClientRect();
+      var px = (ev.clientX - rect.left) * (W / rect.width);
+      var tt = t0 + (px - L) / pw * span;
+      var b = Math.floor((tt + JST) / c.bucketMs) * c.bucketMs - JST;
+      var rows = [];
+      all.forEach(function (s, i) {
+        var p = maps[i][b];
+        if (!p) return;
+        var val = p[1] == null ? '測れず' : (+p[1].toFixed(c.digits || 1)) + ' ' + c.unit;
+        var extra = (c.band && p[2] !== null && p[2] !== undefined && p[2] !== p[3]) ? '(' + p[2] + '〜' + p[3] + ')' : '';
+        rows.push('<i style="background:' + s.color + '"></i>' + esc(s.name) + ' <b>' + esc(val) + '</b>' + esc(extra));
+      });
+      if (!rows.length) { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
+      var cx = x(b + half);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      var head = c.bucketMs > 600000 ? fmtT(b, long) + '〜' + fmtT(b + c.bucketMs, false) : fmtT(b, long);
+      tip.innerHTML = '<div class="sub">' + esc(head) + '</div>' + rows.join('<br>');
+      tip.hidden = false;
+      var tx = cx / W * rect.width;
+      var left = tx + 12;
+      if (left + tip.offsetWidth > rect.width - 4) left = Math.max(tx - tip.offsetWidth - 12, 4);
+      tip.style.left = left + 'px';
+    };
+    hit.addEventListener('pointermove', move);
+    hit.addEventListener('pointerdown', move);
+    hit.addEventListener('pointerleave', function () { cross.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  }
+
+  document.querySelectorAll('#histDays button').forEach(function (b) {
+    b.addEventListener('click', function () { H.days = Number(b.getAttribute('data-d')); loadHist(); });
+  });
+  document.getElementById('histPrev').addEventListener('click', function () {
+    H.end = (H.end === null ? (H.data ? H.data.end : Date.now()) : H.end) - H.days * DAY;
+    loadHist();
+  });
+  document.getElementById('histNext').addEventListener('click', function () {
+    if (H.end === null) return;
+    H.end += H.days * DAY;
+    if (H.end >= Date.now() - 60000) H.end = null;
+    loadHist();
+  });
+  document.getElementById('histNow').addEventListener('click', function () { H.end = null; loadHist(); });
+  var resizeTimer = null;
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderHist, 150); });
 
   document.getElementById('reload').addEventListener('click', function () { show(''); load(); });
   setInterval(function () {

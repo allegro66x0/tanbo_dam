@@ -21,7 +21,7 @@
     書かなければ測らない。計画は docs/plan_rain_temp.md
   - web.py + static/index.html: 操作画面(別プロセス tanbo-web)。SQLite を読み取り専用で読み、操作は制御ソケット経由。標準ライブラリのみ
 - `gas/` 受信 GAS。書き込み先はスプレッドシート **tambo_data2**(`SPREADSHEET_ID`)。旧 `tanbo_data` は凍結
-  - `Dashboard.html`: 表示用の画面(「アクセス: 自分のみ」のデプロイで、持ち主だけ)。最新の状態・親機の状態・分担の変更。親機の操作画面へのリンクはスクリプトプロパティ `PARENT_LINKS`
+  - `Dashboard.html`: 表示用の画面(「アクセス: 自分のみ」のデプロイで、持ち主だけ)。最新の状態・親機の状態・分担の変更・過去のデータのグラフ(距離・雨量・温度。`dashHistory` が月別シートを期間で読み、長い期間は区切りごとの平均にする)。親機の操作画面へのリンクはスクリプトプロパティ `PARENT_LINKS`
 - `child/tanbo_child_v2/` 子機ファーム(ESP32-WROVER + HC-SR04)。全子機同一コード
 - `docs/PROTOCOL.md` 子機↔親機プロトコル v2
 
