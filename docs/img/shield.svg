@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 714" width="1040" height="714" font-family="'BIZ UDPGothic', 'Meiryo', 'Hiragino Sans', 'Noto Sans JP', sans-serif">
+<rect width="1040" height="714" fill="#ffffff"/>
+<text x="60" y="26" font-size="17" text-anchor="start" fill="#212121" font-weight="bold" dominant-baseline="middle">親機用シールドの部品の並べ方(秋月 AE-RasPi-Universal、上から見た図)</text>
+<text x="60" y="48" font-size="12" text-anchor="start" fill="#555" font-weight="normal" dominant-baseline="middle">Pi 4 の USB・LAN を右に置いた向き。位置は計画で、現物の穴に合わせて決める</text>
+<rect x="60.0" y="84.0" width="650.0" height="560.0" rx="30.0" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+<circle cx="95.0" cy="119.0" r="13.0" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="675.0" cy="119.0" r="13.0" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="95.0" cy="609.0" r="13.0" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<circle cx="675.0" cy="609.0" r="13.0" fill="#ffffff" stroke="#2e7d32" stroke-width="1.5"/>
+<rect x="160.0" y="199.0" width="518.0" height="422.0" rx="3" fill="none" stroke="#a5d6a7" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="710.0" y="666.0" font-size="10" text-anchor="end" fill="#558b2f" font-weight="normal" dominant-baseline="middle">点線の中が穴のある範囲(約 21 × 17 穴)</text>
+<circle cx="139.0" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="164.4" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="189.8" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="215.2" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="240.60000000000002" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="266.0" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="291.4" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="316.8" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="342.2" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="367.59999999999997" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="393.0" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="418.40000000000003" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="443.8" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="469.20000000000005" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="494.6" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="520.0" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="545.4" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="570.8" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="596.1999999999999" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="621.5999999999999" cy="104.0" r="6.0" fill="#424242"/>
+<circle cx="139.0" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="164.4" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="189.8" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="215.2" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="240.60000000000002" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="266.0" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="291.4" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="316.8" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="342.2" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="367.59999999999997" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="393.0" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="418.40000000000003" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="443.8" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="469.20000000000005" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="494.6" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="520.0" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="545.4" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="570.8" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="596.1999999999999" cy="129.0" r="6.0" fill="#424242"/>
+<circle cx="621.5999999999999" cy="129.0" r="6.0" fill="#424242"/>
+<rect x="126.0" y="92.0" width="509.0" height="49.0" rx="2" fill="none" stroke="#424242" stroke-width="1.2"/>
+<text x="139.0" y="150.0" font-size="9" text-anchor="middle" fill="#c62828" font-weight="bold" dominant-baseline="middle">1 番</text>
+<text x="385.0" y="75.0" font-size="10" text-anchor="middle" fill="#424242" font-weight="normal" dominant-baseline="middle">40 ピン(上の列が偶数番、下の列が奇数番。左端の下が 1 番)</text>
+<rect x="126.0" y="143.0" width="509.0" height="46.0" rx="2" fill="none" stroke="#9e9e9e" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="385.0" y="167.0" font-size="10" text-anchor="middle" fill="#616161" font-weight="normal" dominant-baseline="middle">40 ピンの写しの穴(ここから配線する)</text>
+<line x1="87.0" y1="206.0" x2="87.0" y2="562.0" stroke="#37474f" stroke-width="9.0" stroke-linecap="round" opacity="0.55"/>
+<text x="87.0" y="586.0" font-size="8" text-anchor="middle" fill="#37474f" font-weight="bold" dominant-baseline="middle">GND</text>
+<line x1="113.0" y1="206.0" x2="113.0" y2="562.0" stroke="#d32f2f" stroke-width="9.0" stroke-linecap="round" opacity="0.55"/>
+<text x="113.0" y="586.0" font-size="8" text-anchor="middle" fill="#d32f2f" font-weight="bold" dominant-baseline="middle">+5V</text>
+<line x1="139.0" y1="206.0" x2="139.0" y2="562.0" stroke="#f29d0a" stroke-width="9.0" stroke-linecap="round" opacity="0.55"/>
+<text x="139.0" y="586.0" font-size="8" text-anchor="middle" fill="#f29d0a" font-weight="bold" dominant-baseline="middle">+3V3</text>
+<text x="113.0" y="190.0" font-size="9" text-anchor="middle" fill="#455a64" font-weight="normal" dominant-baseline="middle">電源の列</text>
+<circle cx="235.0" cy="534.0" r="16.0" fill="none" stroke="#bdbdbd" stroke-width="1.2"/>
+<text x="235.0" y="570.0" font-size="8" text-anchor="middle" fill="#9e9e9e" font-weight="normal" dominant-baseline="middle">DC ジャック用(使わない)</text>
+<line x1="175.0" y1="226.0" x2="251.20000000000002" y2="226.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="193.0" y="217.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="213.0" y="226.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">10k</text>
+<line x1="175.0" y1="256.0" x2="251.20000000000002" y2="256.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="193.0" y="247.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="213.0" y="256.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">20k</text>
+<line x1="335.0" y1="226.0" x2="411.2" y2="226.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="353.0" y="217.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="373.0" y="226.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">10k</text>
+<line x1="335.0" y1="256.0" x2="411.2" y2="256.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="353.0" y="247.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="373.0" y="256.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">20k</text>
+<line x1="495.0" y1="226.0" x2="571.2" y2="226.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="513.0" y="217.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="533.0" y="226.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">10k</text>
+<line x1="495.0" y1="256.0" x2="571.2" y2="256.0" stroke="#5d4037" stroke-width="1.2"/>
+<rect x="513.0" y="247.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#5d4037" stroke-width="1.2"/>
+<text x="533.0" y="256.5" font-size="9" text-anchor="middle" fill="#5d4037" font-weight="bold" dominant-baseline="middle">20k</text>
+<text x="420.0" y="287.0" font-size="10" text-anchor="middle" fill="#5d4037" font-weight="normal" dominant-baseline="middle">ECHO の分圧(10 kΩ / 20 kΩ)× 3 組</text>
+<rect x="170.0" y="304.0" width="124.0" height="60.0" rx="2" fill="#eceff1" stroke="#607d8b" stroke-width="1.5"/>
+<circle cx="194.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="194.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">5V</text>
+<circle cx="219.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="219.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">TRG</text>
+<circle cx="244.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="244.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">ECH</text>
+<circle cx="269.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="269.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M176.0 364.0 L186.0 364.0 L181.0 356.0 Z" fill="#607d8b"/>
+<text x="232.0" y="380.0" font-size="11" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">HC-SR04 ①(既存)</text>
+<rect x="330.0" y="304.0" width="124.0" height="60.0" rx="2" fill="#eceff1" stroke="#607d8b" stroke-width="1.5"/>
+<circle cx="354.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="354.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">5V</text>
+<circle cx="379.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="379.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">TRG</text>
+<circle cx="404.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="404.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">ECH</text>
+<circle cx="429.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="429.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M336.0 364.0 L346.0 364.0 L341.0 356.0 Z" fill="#607d8b"/>
+<text x="392.0" y="380.0" font-size="11" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">HC-SR04 ②(堰)</text>
+<rect x="490.0" y="304.0" width="124.0" height="60.0" rx="2" fill="#eceff1" stroke="#607d8b" stroke-width="1.5"/>
+<circle cx="514.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="514.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">5V</text>
+<circle cx="539.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="539.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">TRG</text>
+<circle cx="564.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="564.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">ECH</text>
+<circle cx="589.5" cy="346.0" r="5.5" fill="#607d8b"/>
+<text x="589.5" y="322.0" font-size="9" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M496.0 364.0 L506.0 364.0 L501.0 356.0 Z" fill="#607d8b"/>
+<text x="552.0" y="380.0" font-size="11" text-anchor="middle" fill="#263238" font-weight="bold" dominant-baseline="middle">HC-SR04 ③(堰)</text>
+<rect x="170.0" y="414.0" width="124.0" height="60.0" rx="2" fill="#f3e5f5" stroke="#8e24aa" stroke-width="1.5"/>
+<circle cx="194.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="194.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">3V3</text>
+<circle cx="219.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="219.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">SDA</text>
+<circle cx="244.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="244.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">SCL</text>
+<circle cx="269.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="269.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M176.0 474.0 L186.0 474.0 L181.0 466.0 Z" fill="#8e24aa"/>
+<text x="232.0" y="490.0" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">I2C(INA219)</text>
+<rect x="330.0" y="414.0" width="124.0" height="60.0" rx="2" fill="#f3e5f5" stroke="#8e24aa" stroke-width="1.5"/>
+<circle cx="354.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="354.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">3V3</text>
+<circle cx="379.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="379.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">SDA</text>
+<circle cx="404.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="404.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">SCL</text>
+<circle cx="429.5" cy="456.0" r="5.5" fill="#8e24aa"/>
+<text x="429.5" y="432.0" font-size="9" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M336.0 474.0 L346.0 474.0 L341.0 466.0 Z" fill="#8e24aa"/>
+<text x="392.0" y="490.0" font-size="11" text-anchor="middle" fill="#4a148c" font-weight="bold" dominant-baseline="middle">I2C(INA228)</text>
+<rect x="490.0" y="414.0" width="124.0" height="60.0" rx="2" fill="#fff3e0" stroke="#f57c00" stroke-width="1.5"/>
+<circle cx="514.5" cy="456.0" r="5.5" fill="#f57c00"/>
+<text x="514.5" y="432.0" font-size="9" text-anchor="middle" fill="#8a3a00" font-weight="bold" dominant-baseline="middle">3V3</text>
+<circle cx="539.5" cy="456.0" r="5.5" fill="#f57c00"/>
+<text x="539.5" y="432.0" font-size="9" text-anchor="middle" fill="#8a3a00" font-weight="bold" dominant-baseline="middle">DQ</text>
+<circle cx="564.5" cy="456.0" r="5.5" fill="#f57c00"/>
+<text x="564.5" y="432.0" font-size="9" text-anchor="middle" fill="#8a3a00" font-weight="bold" dominant-baseline="middle">—</text>
+<circle cx="589.5" cy="456.0" r="5.5" fill="#f57c00"/>
+<text x="589.5" y="432.0" font-size="9" text-anchor="middle" fill="#8a3a00" font-weight="bold" dominant-baseline="middle">GND</text>
+<path d="M496.0 474.0 L506.0 474.0 L501.0 466.0 Z" fill="#f57c00"/>
+<text x="552.0" y="490.0" font-size="11" text-anchor="middle" fill="#8a3a00" font-weight="bold" dominant-baseline="middle">DS18B20</text>
+<rect x="300.0" y="529.0" width="102.0" height="70.0" rx="2" fill="#e3f2fd" stroke="#1e88e5" stroke-width="1.5"/>
+<circle cx="325.0" cy="564.0" r="10.0" fill="#1e88e5"/>
+<text x="325.0" y="544.0" font-size="9" text-anchor="middle" fill="#0d47a1" font-weight="bold" dominant-baseline="middle">A</text>
+<circle cx="375.79999999999995" cy="564.0" r="10.0" fill="#1e88e5"/>
+<text x="375.79999999999995" y="544.0" font-size="9" text-anchor="middle" fill="#0d47a1" font-weight="bold" dominant-baseline="middle">B</text>
+<text x="351.0" y="612.0" font-size="11" text-anchor="middle" fill="#0d47a1" font-weight="bold" dominant-baseline="middle">雨量計(端子台)</text>
+<line x1="430.0" y1="540.0" x2="506.2" y2="540.0" stroke="#1e88e5" stroke-width="1.2"/>
+<rect x="448.0" y="531.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#1e88e5" stroke-width="1.2"/>
+<text x="468.0" y="540.5" font-size="9" text-anchor="middle" fill="#1e88e5" font-weight="bold" dominant-baseline="middle">10k</text>
+<line x1="430.0" y1="570.0" x2="506.2" y2="570.0" stroke="#1e88e5" stroke-width="1.2"/>
+<rect x="448.0" y="561.0" width="40.0" height="18.0" rx="3" fill="#fff8e1" stroke="#1e88e5" stroke-width="1.2"/>
+<text x="468.0" y="570.5" font-size="9" text-anchor="middle" fill="#1e88e5" font-weight="bold" dominant-baseline="middle">1k</text>
+<rect x="525.0" y="557.0" width="26.0" height="26.0" rx="3" fill="#e3f2fd" stroke="#1e88e5" stroke-width="1.2"/>
+<text x="538.0" y="570.5" font-size="9" text-anchor="middle" fill="#0d47a1" font-weight="bold" dominant-baseline="middle">C</text>
+<text x="570.0" y="570.0" font-size="9" text-anchor="start" fill="#0d47a1" font-weight="normal" dominant-baseline="middle">0.1 µF</text>
+<text x="736.0" y="90" font-size="13" text-anchor="start" fill="#212121" font-weight="bold" dominant-baseline="middle">つなぐピン(物理番号)</text>
+<text x="736.0" y="112" font-size="11.5" text-anchor="start" fill="#263238" font-weight="normal" dominant-baseline="middle">HC-SR04 ①: 5V=2、TRG=16、ECH=18、GND=20</text>
+<text x="736.0" y="131" font-size="11.5" text-anchor="start" fill="#263238" font-weight="normal" dominant-baseline="middle">HC-SR04 ②: TRG=11、ECH=13(堰、予定)</text>
+<text x="736.0" y="150" font-size="11.5" text-anchor="start" fill="#263238" font-weight="normal" dominant-baseline="middle">HC-SR04 ③: TRG=29、ECH=31(堰、予定)</text>
+<text x="736.0" y="169" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  ECH はセンサ → 10 kΩ → ピン、ピン → 20 kΩ → GND</text>
+<text x="736.0" y="188" font-size="11.5" text-anchor="start" fill="#4a148c" font-weight="normal" dominant-baseline="middle">I2C ×2: 3V3=17、SDA=3、SCL=5、GND=6</text>
+<text x="736.0" y="207" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  2 つの口は並列(INA219 0x40、INA228 0x41)</text>
+<text x="736.0" y="226" font-size="11.5" text-anchor="start" fill="#8a3a00" font-weight="normal" dominant-baseline="middle">DS18B20: 3V3=1、DQ=7、GND=9</text>
+<text x="736.0" y="245" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  プルアップは Grove の基板にある</text>
+<text x="736.0" y="264" font-size="11.5" text-anchor="start" fill="#0d47a1" font-weight="normal" dominant-baseline="middle">雨量計: A → 1 kΩ → 15(BCM 22)</text>
+<text x="736.0" y="283" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  A と 3V3(17)の間に 10 kΩ</text>
+<text x="736.0" y="302" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  15 番と GND の間に 0.1 µF</text>
+<text x="736.0" y="321" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">  B → GND(14)</text>
+<text x="736.0" y="359" font-size="13" text-anchor="start" fill="#212121" font-weight="bold" dominant-baseline="middle">コネクタの並びの決まり</text>
+<text x="736.0" y="381" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">1 番(▲)= その口の電源、4 番 = GND</text>
+<text x="736.0" y="400" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">信号は真ん中の 2 本</text>
+<text x="736.0" y="419" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">→ 挿し間違えても 5 V が I2C や</text>
+<text x="736.0" y="438" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">   1-Wire の信号線に直接乗らない</text>
+<text x="736.0" y="457" font-size="11.5" text-anchor="start" fill="#455a64" font-weight="normal" dominant-baseline="middle">口とケーブルに名前のシールを貼る</text>
+</svg>
