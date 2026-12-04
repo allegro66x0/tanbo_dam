@@ -19,6 +19,10 @@
  *   checkStale() は、ハートビートが FAILOVER_MIN 分(既定 30)途絶えた親機の担当(その親機の地点のノードを除く)を
  *   動いている親機へ移し、メールで知らせる。止まっていた親機が戻っても自動では戻さない(シートを手で書き換える)。
  *
+ * v2.7.0: 列を見出しの名前で書く・読む(親機に項目を足しても GAS は直さない)、アメダスの 10 分値(fetchAmedas / backfillAmedas)、
+ *   ノードの台帳・イベントのシート、10 分の表(buildView、温度補正)、Drive への CSV の書き出し(exportArchive、正本)。
+ *   グラフは 10 分の表から期間の行だけを読む。
+ *
  * 初回: エディタで setup() を1回実行 → ログに出る TOKEN を親機の設定に書く → ウェブアプリとしてデプロイ
  *       (実行ユーザー: 自分、アクセス: 全員)
  *
@@ -27,7 +31,7 @@
  *   親機の操作画面へのリンクはスクリプトプロパティ PARENT_LINKS に置く(公開リポジトリにホスト名を書かないため)。画面から編集できる。
  */
 
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 const SPREADSHEET_ID = '1UDnr3DmX6d8fwvJzFMTeNSNxzkm9DyW7RCXji2xLfSQ';   // tambo_data2
 const TZ = 'Asia/Tokyo';
 const SHEET_LATEST = '最新';
@@ -47,18 +51,55 @@ const INITIAL_ASSIGN = [
   [11, 'parent-1', '親機の地点(固定)'],
 ];
 
-// 列は末尾にだけ足す(既存の月別シートの列位置を変えない)
-const MEAS_HEADER = [
-  'Timestamp', 'CycleTime', 'Node', 'Status', 'Dist20_cm', 'EchoMed_us', 'EchoMin_us',
-  'EchoMax_us', 'Valid', 'Tries', 'Seq', 'TxStatus', 'RTT_ms', 'ChildUptime_s', 'FW',
-  'ClockSynced', 'ParentRowId', 'Raw', 'Parent', 'Tries', 'TxRetries', 'RSSI_up_dBm', 'RSSI_down_dBm',
+/*
+ * 月別シートの列の定義: { k: キー, h: シートの見出し, src: 親機の行のキー(k と違うときだけ), f: 変換 }。
+ * - キーは親機(SQLite)の列名にそろえる。書き出すファイル(CSV)の列名はキー、シートの見出しは今までの名前のまま
+ * - 書くとき・読むときは見出しの名前で列を探す(列の位置に頼らない)。定義の列が見出しに無ければ末尾に足す
+ * - 定義に無いキーが親機から届いたら、そのキーを見出しにして末尾に足す(親機にセンサを足しても GAS は直さなくてよい)
+ * - 列は末尾にだけ足す(既存の月別シートの列の位置を変えない)
+ * - data_ の見出しには Tries が 2 つある(n_try と tries)。見出しの名前で探すときは、同じ名前を定義の順に割り当てる
+ */
+const MEAS_COLS = [
+  { k: 'ts', h: 'Timestamp', f: 'date' }, { k: 'cycle_ts', h: 'CycleTime', f: 'date' },
+  { k: 'node', h: 'Node' }, { k: 'status', h: 'Status' }, { k: 'dist_cm', h: 'Dist20_cm' },
+  { k: 'med_us', h: 'EchoMed_us' }, { k: 'min_us', h: 'EchoMin_us' }, { k: 'max_us', h: 'EchoMax_us' },
+  { k: 'n_ok', h: 'Valid' }, { k: 'n_try', h: 'Tries' }, { k: 'seq', h: 'Seq' }, { k: 'tx_status', h: 'TxStatus' },
+  { k: 'rtt_ms', h: 'RTT_ms' }, { k: 'child_uptime_s', h: 'ChildUptime_s' }, { k: 'fw', h: 'FW' },
+  { k: 'synced', h: 'ClockSynced' }, { k: 'id', h: 'ParentRowId' }, { k: 'raw', h: 'Raw' }, { k: 'parent', h: 'Parent' },
+  { k: 'tries', h: 'Tries' }, { k: 'tx_retries', h: 'TxRetries' }, { k: 'rssi_up', h: 'RSSI_up_dBm' },
+  { k: 'rssi_down', h: 'RSSI_down_dBm' },
 ];
-const HEALTH_HEADER = [
-  'Timestamp', 'Interval_s', 'Cycle_ms', 'OK', 'Nodes', 'Queue_m', 'Queue_h', 'Batt_V',
-  'ModemSig_pct', 'XBeeAI', 'CPU_C', 'Load1', 'MemAvail_MB', 'DiskFree_MB', 'Uptime_h',
-  'ClockSynced', 'UploadErr', 'FW', 'BootId', 'ParentRowId', 'Parent',
-  'Rain_tips', 'Rain_mm', 'RainWindow_s', 'RainTotal_tips', 'Air_C', 'Box_C',
+const HEALTH_COLS = [
+  { k: 'ts', h: 'Timestamp', f: 'date' }, { k: 'interval_s', h: 'Interval_s' }, { k: 'cycle_ms', h: 'Cycle_ms' },
+  { k: 'n_ok', h: 'OK' }, { k: 'n_nodes', h: 'Nodes' }, { k: 'queue_m', h: 'Queue_m' }, { k: 'queue_h', h: 'Queue_h' },
+  { k: 'batt_v', h: 'Batt_V' }, { k: 'modem_sig', h: 'ModemSig_pct' }, { k: 'xbee_ai', h: 'XBeeAI' },
+  { k: 'cpu_temp', h: 'CPU_C' }, { k: 'load1', h: 'Load1' }, { k: 'mem_avail_mb', h: 'MemAvail_MB' },
+  { k: 'disk_free_mb', h: 'DiskFree_MB' }, { k: 'uptime_h', h: 'Uptime_h', src: 'uptime_s', f: 'hours' },
+  { k: 'synced', h: 'ClockSynced' }, { k: 'upload_err', h: 'UploadErr' }, { k: 'fw', h: 'FW' },
+  { k: 'boot_id', h: 'BootId' }, { k: 'id', h: 'ParentRowId' }, { k: 'parent', h: 'Parent' },
+  // 雨量・気温(v2.5.0)。雨量計・温度計のない親機では空
+  { k: 'rain_tips', h: 'Rain_tips' }, { k: 'rain_mm', h: 'Rain_mm' }, { k: 'rain_window_s', h: 'RainWindow_s' },
+  { k: 'rain_total', h: 'RainTotal_tips' }, { k: 'air_c', h: 'Air_C' }, { k: 'box_c', h: 'Box_C' },
 ];
+// アメダス(気象庁)の 10 分値。時刻は 10 分の区間の終わり(JST)。気温・湿度はその時刻の値、雨量・日照は区間の合計
+const AMEDAS_COLS = [
+  { k: 'ts', h: 'Timestamp', f: 'date' }, { k: 'point', h: 'Point' }, { k: 'temp_c', h: 'Temp_C' },
+  { k: 'prec_mm', h: 'Prec10m_mm' }, { k: 'sun_min', h: 'Sun10m_min' }, { k: 'humidity', h: 'Humidity_pct' },
+  { k: 'wind_ms', h: 'Wind_ms' }, { k: 'qc', h: 'QC' }, { k: 'source', h: 'Source' },
+];
+const MEAS_HEADER = MEAS_COLS.map(function (c) { return c.h; });
+const HEALTH_HEADER = HEALTH_COLS.map(function (c) { return c.h; });
+const AMEDAS_HEADER = AMEDAS_COLS.map(function (c) { return c.h; });
+// 親機の行に入っていても月別シートに書かないキー(mac は子機の XBee のアドレス、boot_id は health_ にある)
+const IGNORE_KEYS = { m: { mac: true, boot_id: true }, h: {} };
+const MAX_AUTO_COLS = 40;   // 定義に無いキーから足す列の上限(1 枚のシートあたり)
+// 月別シートの接頭辞 → 列の定義・書き出すファイルの接頭辞
+const TABLES = {
+  data_: { cols: MEAS_COLS, file: 'meas_' },
+  health_: { cols: HEALTH_COLS, file: 'health_' },
+  amedas_: { cols: AMEDAS_COLS, file: 'amedas_' },
+  view_: { cols: [{ k: 'ts', h: 'ts', f: 'date' }], file: 'view_' },
+};
 const LATEST_HEADER = [
   'Node', '最終受信', 'Status', 'Dist20_cm', 'EchoMed_us', 'Valid/Tries', '最終OK時刻',
   '最終OK距離_cm', '連続失敗', 'FW', '親機', 'RSSI_up_dBm', 'RSSI_down_dBm',
@@ -108,10 +149,10 @@ function doPost(e) {
     const ss = ss_();
     if (rows.length) {
       if (body.kind === 'm') {
-        writeMonthly_(ss, 'data_', MEAS_HEADER, rows, function (r) { return measRow_(r, pid); });
+        writeMonthly_(ss, 'data_', MEAS_COLS, rows, pid, IGNORE_KEYS.m);
         updateLatest_(ss, rows, pid);
       } else {
-        writeMonthly_(ss, 'health_', HEALTH_HEADER, rows, function (r) { return healthRow_(r, pid); });
+        writeMonthly_(ss, 'health_', HEALTH_COLS, rows, pid, IGNORE_KEYS.h);
         updateParent_(ss, rows[rows.length - 1], body, pid);
         props.setProperty('hb_' + pid, String(rows[rows.length - 1].ts));
       }
@@ -167,29 +208,81 @@ function nodeNum_(v) {
   return Number.isInteger(n) ? n : null;
 }
 
-function measRow_(r, pid) {
-  return [
-    toDate_(r.ts), toDate_(r.cycle_ts), r.node, r.status, v_(r.dist_cm), v_(r.med_us),
-    v_(r.min_us), v_(r.max_us), v_(r.n_ok), v_(r.n_try), v_(r.seq), v_(r.tx_status),
-    v_(r.rtt_ms), v_(r.child_uptime_s), v_(r.fw), v_(r.synced), r.id, v_(r.raw), pid,
-    v_(r.tries), v_(r.tx_retries), v_(r.rssi_up), v_(r.rssi_down),
-  ];
+/**
+ * 見出しの行 → 列ごとのキー(見出しが空の列は null)。
+ * 定義の見出しは定義の順に割り当てる(同じ名前が 2 つあっても、前から順に)。定義に無い見出しは、その見出しをキーにする。
+ */
+function headerKeys_(header, cols) {
+  const keys = header.map(function () { return null; });
+  cols.forEach(function (c) {
+    for (let i = 0; i < header.length; i++) {
+      if (keys[i] === null && String(header[i]) === c.h) { keys[i] = c.k; return; }
+    }
+  });
+  header.forEach(function (h, i) {
+    if (keys[i] === null && String(h) !== '') keys[i] = String(h);
+  });
+  return keys;
 }
 
-function healthRow_(r, pid) {
-  return [
-    toDate_(r.ts), v_(r.interval_s), v_(r.cycle_ms), v_(r.n_ok), v_(r.n_nodes), v_(r.queue_m),
-    v_(r.queue_h), v_(r.batt_v), v_(r.modem_sig), v_(r.xbee_ai), v_(r.cpu_temp), v_(r.load1),
-    v_(r.mem_avail_mb), v_(r.disk_free_mb),
-    (r.uptime_s === null || r.uptime_s === undefined) ? '' : Math.round(r.uptime_s / 36) / 100,
-    v_(r.synced), v_(r.upload_err), v_(r.fw), v_(r.boot_id), r.id, pid,
-    // 雨量・気温(v2.5.0)。雨量計・温度計のない親機では空
-    v_(r.rain_tips), v_(r.rain_mm), v_(r.rain_window_s), v_(r.rain_total), v_(r.air_c), v_(r.box_c),
-  ];
+function readHeader_(sh) {
+  const w = sh.getLastColumn();
+  return w ? sh.getRange(1, 1, 1, w).getValues()[0] : [];
 }
 
-/** 行を記録時刻(JST)の年月ごとのシートへまとめて書く。 */
-function writeMonthly_(ss, prefix, header, rows, mapper) {
+/**
+ * シートの見出しをそろえる: 定義の列で見出しに無いもの、定義に無いキー(extra)を末尾に足す。
+ * 列ごとのキーの配列を返す。
+ */
+function ensureColumns_(sh, cols, extra) {
+  const header = readHeader_(sh);
+  let keys = headerKeys_(header, cols);
+  const have = {};
+  keys.forEach(function (k) { if (k !== null) have[k] = true; });
+  const add = [];
+  cols.forEach(function (c) { if (!have[c.k]) { add.push(c.h); have[c.k] = true; } });
+  const auto = keys.length - cols.length;   // すでに足した、定義に無い列のおおよその数
+  (extra || []).forEach(function (k) {
+    if (!have[k] && add.length + Math.max(auto, 0) < MAX_AUTO_COLS) { add.push(k); have[k] = true; }
+  });
+  if (add.length) {
+    // 見出しの途中に空きがあっても、末尾(今の見出しの右)に足す
+    let last = header.length;
+    while (last > 0 && String(header[last - 1]) === '') last--;
+    sh.getRange(1, last + 1, 1, add.length).setValues([add]).setFontWeight('bold');
+    keys = headerKeys_(readHeader_(sh), cols);
+  }
+  return keys;
+}
+
+/** 親機の行(dict)の値を、列の定義に従ってセルの値にする。 */
+function cellOf_(r, key, def, pid) {
+  if (key === 'parent') return pid;
+  const x = r[def && def.src ? def.src : key];
+  if (def && def.f === 'date') return toDate_(x);
+  if (def && def.f === 'hours') return (x === null || x === undefined) ? '' : Math.round(x / 36) / 100;
+  if (x !== null && typeof x === 'object') return JSON.stringify(x);
+  return v_(x);
+}
+
+/** 定義に無いキー: 名前が正しいものだけ(英小文字・数字・_)。 */
+function extraKeys_(rows, cols, ignore) {
+  const known = { parent: true };
+  cols.forEach(function (c) { known[c.src || c.k] = true; known[c.k] = true; });
+  const out = [];
+  const seen = {};
+  rows.forEach(function (r) {
+    Object.keys(r).forEach(function (k) {
+      if (known[k] || (ignore && ignore[k]) || seen[k]) return;
+      seen[k] = true;
+      if (/^[a-z][a-z0-9_]{0,39}$/.test(k)) out.push(k);
+    });
+  });
+  return out.sort();
+}
+
+/** 行を記録時刻(JST)の年月ごとのシートへ、見出しの名前に合わせてまとめて書く。 */
+function writeMonthly_(ss, prefix, cols, rows, pid, ignore) {
   const groups = {};
   const order = [];
   rows.forEach(function (r) {
@@ -198,12 +291,49 @@ function writeMonthly_(ss, prefix, header, rows, mapper) {
       groups[month] = [];
       order.push(month);
     }
-    groups[month].push(mapper(r));
+    groups[month].push(r);
   });
+  const defOf = {};
+  cols.forEach(function (c) { defOf[c.k] = c; });
   order.forEach(function (month) {
-    const sh = getOrCreateSheet_(ss, prefix + month, header);
-    appendValues_(sh, groups[month]);
+    const sh = getOrCreateSheet_(ss, prefix + month, cols.map(function (c) { return c.h; }));
+    const keys = ensureColumns_(sh, cols, extraKeys_(groups[month], cols, ignore));
+    appendValues_(sh, groups[month].map(function (r) {
+      return keys.map(function (k) { return k === null ? '' : cellOf_(r, k, defOf[k], pid); });
+    }));
   });
+}
+
+/**
+ * シートの 2 行目以降から、指定したキーの列だけを読む。{ n: 行数, cols: { key: [値…] } }。
+ * 見出しに無いキーは空の配列。first / count で読む行を絞れる(1 から数えたデータの行)。
+ */
+function readColumns_(sh, cols, want, first, count) {
+  const out = { n: 0, cols: {} };
+  want.forEach(function (k) { out.cols[k] = []; });
+  if (!sh || sh.getLastRow() < 2) return out;
+  const keys = headerKeys_(readHeader_(sh), cols);
+  const start = Math.max(first || 1, 1);
+  const n = Math.min(count === undefined ? Infinity : count, sh.getLastRow() - start);
+  if (!(n > 0)) return out;
+  out.n = n;
+  const idx = want.map(function (k) { return keys.indexOf(k); });
+  // 近い列はまとめて 1 回で読む(離れた列を 1 回で読むと、間の列の分だけ遅い)
+  const cs = idx.filter(function (i) { return i >= 0; }).sort(function (a, b) { return a - b; });
+  const runs = [];
+  cs.forEach(function (i) {
+    const r = runs[runs.length - 1];
+    if (r && i - r[1] <= 2) r[1] = i; else runs.push([i, i]);
+  });
+  const got = {};
+  runs.forEach(function (r) {
+    const v = sh.getRange(start + 1, r[0] + 1, n, r[1] - r[0] + 1).getValues();
+    for (let c = r[0]; c <= r[1]; c++) got[c] = v.map(function (row) { return row[c - r[0]]; });
+  });
+  want.forEach(function (k, j) {
+    out.cols[k] = idx[j] >= 0 ? got[idx[j]] : new Array(n).fill('');
+  });
+  return out;
 }
 
 function getOrCreateSheet_(ss, name, header) {
@@ -560,23 +690,17 @@ function monthsBetween_(startMs, endMs) {
   return out;
 }
 
-/** 月別シートの 2 行目以降の先頭 ncol 列。列の少ない古いシートは足りない列を '' で埋める。 */
-function readRows_(sh, ncol) {
-  if (!sh || sh.getLastRow() < 2) return [];
-  const have = Math.min(ncol, Math.max(sh.getLastColumn(), 1));
-  const v = sh.getRange(2, 1, sh.getLastRow() - 1, have).getValues();
-  if (have < ncol) v.forEach(function (r) { while (r.length < ncol) r.push(''); });
-  return v;
-}
-
 function round1_(x) {
   return Math.round(x * 10) / 10;
 }
 
 /**
- * 画面のグラフ用: 期間 [endMs - days, endMs) の距離(ノードごと)と、雨量・温度(親機ごと)。
- * 長い期間は時間の区切り(bucketMin)ごとにまとめる。点は [区切りの始まり ms, 平均, 最小, 最大, OK 数, 失敗数]。
- * 距離の平均・最小・最大は OK の行の Dist20_cm だけから。雨量は区切りの中の合計、温度は平均。
+ * 画面のグラフ用: 期間 [endMs - days, endMs) の距離(ノードごと)と、雨量・温度(親機ごと・アメダス)。
+ * 長い期間は時間の区切り(bucketMin)ごとにまとめる。距離の点は [区切りの始まり ms, 平均, 最小, 最大, OK 数, 失敗数]。
+ * 10 分の表(view_YYYY-MM)から、期間にかかる行だけを読む(行の番号が時刻から決まる)。
+ * 10 分の表がまだ無い月は、生の記録(data_ / health_)から読む(温度補正とアメダスは無し)。
+ * 返す値: series(20℃換算)、seriesC(温度補正)、tsrc(ノードごとの補正に使った温度の元の回数)、
+ *         env(親機ごと: rain 合計・air / box 平均)、amedas(temp 平均・rain 合計)
  */
 function dashHistory(days, endMs) {
   requireOwner_();
@@ -592,72 +716,574 @@ function dashHistory(days, endMs) {
   }
   const bucketMs = bucketMin * 60000;
   // 区切りは JST の 0 時にそろえる(1 日の区切りが日付と合うように)
-  const offset = 9 * 3600000;
-  const bucketOf = function (t) { return Math.floor((t + offset) / bucketMs) * bucketMs - offset; };
+  const bucketOf = function (t) { return Math.floor((t + JST_MS) / bucketMs) * bucketMs - JST_MS; };
 
   const ss = ss_();
-  const months = monthsBetween_(startMs, endMs);
-  const timeOf = function (x) {
-    if (x instanceof Date) return x.getTime();
-    return null;
+  const H = { dist: {}, distC: {}, tsrc: {}, env: {}, am: {} };
+  const distAcc = function (o, node, b, d, ok) {
+    const byB = o[node] = o[node] || {};
+    const a = byB[b] = byB[b] || [0, Infinity, -Infinity, 0, 0];
+    if (ok && d !== null) { a[0] += d; a[1] = Math.min(a[1], d); a[2] = Math.max(a[2], d); a[3] += 1; } else a[4] += 1;
+  };
+  const envAcc = function (pid, b, k, x) {   // k: 0 雨量, 2 外気, 4 箱
+    const byB = H.env[pid] = H.env[pid] || {};
+    const a = byB[b] = byB[b] || [0, 0, 0, 0, 0, 0];
+    a[k] += x; a[k + 1] += 1;
+  };
+  const amAcc = function (b, k, x) {         // k: 0 雨量, 2 気温
+    const a = H.am[b] = H.am[b] || [0, 0, 0, 0];
+    a[k] += x; a[k + 1] += 1;
   };
 
-  // 距離: data_ の Timestamp(A), Node(C), Status(D), Dist20_cm(E)
-  const nodeB = {};   // node -> bucket -> [sum, min, max, nOk, nFail]
-  months.forEach(function (m) {
-    readRows_(ss.getSheetByName('data_' + m), 5).forEach(function (r) {
-      const t = timeOf(r[0]);
-      if (t === null || t < startMs || t >= endMs) return;
-      const node = nodeNum_(r[2]);
-      if (node === null) return;
-      const b = bucketOf(t);
-      const byB = nodeB[node] = nodeB[node] || {};
-      const a = byB[b] = byB[b] || [0, Infinity, -Infinity, 0, 0];
-      const d = num_(r[4]);
-      if (OK_STATUSES[String(r[3])] && d !== null) {
-        a[0] += d; a[1] = Math.min(a[1], d); a[2] = Math.max(a[2], d); a[3] += 1;
-      } else {
-        a[4] += 1;
+  monthsBetween_(startMs, endMs).forEach(function (m) {
+    const vs = ss.getSheetByName('view_' + m);
+    if (vs && vs.getLastRow() >= 2) historyFromView_(vs, m, startMs, endMs, bucketOf, distAcc, envAcc, amAcc, H);
+    else historyFromRaw_(ss, m, startMs, endMs, bucketOf, distAcc, envAcc, H);
+  });
+
+  const toSeries = function (o) {
+    const out = {};
+    Object.keys(o).forEach(function (node) {
+      out[node] = Object.keys(o[node]).map(Number).sort(function (a, b) { return a - b; }).map(function (b) {
+        const a = o[node][b];
+        return a[3] ? [b, round1_(a[0] / a[3]), round1_(a[1]), round1_(a[2]), a[3], a[4]] : [b, null, null, null, 0, a[4]];
+      });
+    });
+    return out;
+  };
+  const pick = function (byB, k, mean, scale) {   // scale: 10 なら 0.1 まで、100 なら 0.01 まで
+    return Object.keys(byB).map(Number).sort(function (a, b) { return a - b; })
+      .filter(function (b) { return byB[b][k + 1] > 0; }).map(function (b) {
+        const a = byB[b];
+        return [b, Math.round((mean ? a[k] / a[k + 1] : a[k]) * scale) / scale];
+      });
+  };
+  const env = {};
+  Object.keys(H.env).forEach(function (pid) {
+    env[pid] = { rain: pick(H.env[pid], 0, false, 100), air: pick(H.env[pid], 2, true, 10), box: pick(H.env[pid], 4, true, 10) };
+  });
+  return {
+    start: startMs, end: endMs, now: now, days: days, bucketMin: bucketMin,
+    series: toSeries(H.dist), seriesC: toSeries(H.distC), tsrc: H.tsrc, env: env,
+    amedas: { temp: pick(H.am, 2, true, 10), rain: pick(H.am, 0, false, 100) },
+  };
+}
+
+/** 10 分の表から、期間にかかる行だけを読んで足し込む。 */
+function historyFromView_(sh, month, startMs, endMs, bucketOf, distAcc, envAcc, amAcc, H) {
+  const t0 = monthStartMs_(month);
+  const s0 = Math.max(Math.ceil((startMs - t0) / SLOT_MS), 0);
+  const s1 = Math.min(Math.ceil((endMs - t0) / SLOT_MS), sh.getLastRow() - 1);   // [s0, s1)
+  if (s1 <= s0) return;
+  const header = readHeader_(sh).map(String);
+  const v = sh.getRange(s0 + 2, 1, s1 - s0, header.length).getValues();
+  const cols = [];
+  header.forEach(function (h, j) {
+    let m;
+    if ((m = /^dist20_n(\d+)$/.exec(h))) cols.push(['d20', m[1], j]);
+    else if ((m = /^dist_n(\d+)$/.exec(h))) cols.push(['dc', m[1], j]);
+    else if ((m = /^status_n(\d+)$/.exec(h))) cols.push(['st', m[1], j]);
+    else if ((m = /^tsrc_n(\d+)$/.exec(h))) cols.push(['src', m[1], j]);
+    else if ((m = /^(rain_mm|air_c|box_c)@(.+)$/.exec(h))) cols.push([m[1], m[2], j]);
+    else if (h === 'amedas_temp_c' || h === 'amedas_prec_mm') cols.push([h, '', j]);
+  });
+  v.forEach(function (row, i) {
+    const t = t0 + (s0 + i) * SLOT_MS;
+    if (t < startMs || t >= endMs) return;
+    const b = bucketOf(t);
+    const st = {};
+    cols.forEach(function (c) { if (c[0] === 'st') st[c[1]] = String(row[c[2]]); });
+    cols.forEach(function (c) {
+      const x = row[c[2]];
+      const n = num_(x);
+      switch (c[0]) {
+        case 'd20': if (st[c[1]]) distAcc(H.dist, c[1], b, n, st[c[1]] === 'OK'); break;
+        case 'dc': if (st[c[1]]) distAcc(H.distC, c[1], b, n, st[c[1]] === 'OK' && n !== null); break;
+        case 'src':
+          if (x !== '') { const o = H.tsrc[c[1]] = H.tsrc[c[1]] || {}; o[x] = (o[x] || 0) + 1; }
+          break;
+        case 'rain_mm': if (n !== null) envAcc(c[1], b, 0, n); break;
+        case 'air_c': if (n !== null) envAcc(c[1], b, 2, n); break;
+        case 'box_c': if (n !== null) envAcc(c[1], b, 4, n); break;
+        case 'amedas_prec_mm': if (n !== null) amAcc(b, 0, n); break;
+        case 'amedas_temp_c': if (n !== null) amAcc(b, 2, n); break;
       }
     });
   });
-  const series = {};
-  Object.keys(nodeB).forEach(function (node) {
-    series[node] = Object.keys(nodeB[node]).map(Number).sort(function (a, b) { return a - b; }).map(function (b) {
-      const a = nodeB[node][b];
-      return a[3] ? [b, round1_(a[0] / a[3]), round1_(a[1]), round1_(a[2]), a[3], a[4]] : [b, null, null, null, 0, a[4]];
-    });
-  });
+}
 
-  // 親機の地点の雨量・温度: health_ の Timestamp(A), Parent(U), Rain_mm(W), Air_C(Z), Box_C(AA)
-  const envB = {};    // pid -> bucket -> [rainSum, nRain, airSum, nAir, boxSum, nBox]
-  months.forEach(function (m) {
-    readRows_(ss.getSheetByName('health_' + m), HEALTH_HEADER.length).forEach(function (r) {
-      const t = timeOf(r[0]);
-      if (t === null || t < startMs || t >= endMs) return;
-      const pid = String(r[20] || DEFAULT_PARENT).trim();
-      const b = bucketOf(t);
-      const byB = envB[pid] = envB[pid] || {};
-      const a = byB[b] = byB[b] || [0, 0, 0, 0, 0, 0];
-      [[22, 0], [25, 2], [26, 4]].forEach(function (p) {
-        const x = num_(r[p[0]]);
-        if (x !== null) { a[p[1]] += x; a[p[1] + 1] += 1; }
-      });
+/** 10 分の表が無い月: 生の記録から(距離は 20℃換算だけ)。 */
+function historyFromRaw_(ss, m, startMs, endMs, bucketOf, distAcc, envAcc, H) {
+  const dm = readColumns_(ss.getSheetByName('data_' + m), MEAS_COLS, ['ts', 'node', 'status', 'dist_cm']);
+  for (let i = 0; i < dm.n; i++) {
+    const t = dm.cols.ts[i] instanceof Date ? dm.cols.ts[i].getTime() : null;
+    if (t === null || t < startMs || t >= endMs) continue;
+    const node = nodeNum_(dm.cols.node[i]);
+    if (node === null) continue;
+    distAcc(H.dist, node, bucketOf(t), num_(dm.cols.dist_cm[i]), OK_STATUSES[String(dm.cols.status[i])] === true);
+  }
+  const hm = readColumns_(ss.getSheetByName('health_' + m), HEALTH_COLS, ['ts', 'parent', 'rain_mm', 'air_c', 'box_c']);
+  for (let i = 0; i < hm.n; i++) {
+    const t = hm.cols.ts[i] instanceof Date ? hm.cols.ts[i].getTime() : null;
+    if (t === null || t < startMs || t >= endMs) continue;
+    const pid = String(hm.cols.parent[i] || DEFAULT_PARENT).trim();
+    const b = bucketOf(t);
+    [['rain_mm', 0], ['air_c', 2], ['box_c', 4]].forEach(function (p) {
+      const x = num_(hm.cols[p[0]][i]);
+      if (x !== null) envAcc(pid, b, p[1], x);
+    });
+  }
+}
+
+// ------------------------------------------------------------------ アメダス(気象庁)
+
+const AMEDAS_POINT = '50206';                                   // bosai のアメダスの地点番号(三島)
+const AMEDAS_ETRN = { prec_no: '50', block_no: '47657' };      // 過去の気象データ(etrn)の番号(三島)
+const AMEDAS_RT_DAYS = 9;                                       // bosai の JSON は 10 日前くらいまで取れる
+const AMEDAS_SINCE = '2026-10-01';                              // backfillAmedas() で埋め始める日(JST)
+const JST_MS = 9 * 3600000;
+const SLOT_MS = 600000;                                         // 10 分
+
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+
+/** epoch ms → JST の年月日時分。 */
+function jstParts_(ms) {
+  const d = new Date(ms + JST_MS);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() };
+}
+
+/** 'YYYY-MM' の 1 日 0 時(JST)の epoch ms。 */
+function monthStartMs_(month) {
+  return Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1) - JST_MS;
+}
+
+function nextMonth_(month) {
+  let y = Number(month.slice(0, 4)), mo = Number(month.slice(5, 7)) + 1;
+  if (mo > 12) { mo = 1; y += 1; }
+  return y + '-' + pad2_(mo);
+}
+
+/** bosai の時刻のキー 'YYYYMMDDhhmmss'(JST)→ epoch ms。 */
+function jmaKeyMs_(k) {
+  const m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})\d{2}$/.exec(k);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - JST_MS : null;
+}
+
+function amedasFromBosai_(ms, o, point) {
+  const val = function (name) { return o[name] && o[name][0] !== null && o[name][0] !== undefined ? o[name][0] : null; };
+  const qc = [];
+  [['temp', 'temp'], ['precipitation10m', 'prec'], ['sun10m', 'sun'], ['humidity', 'hum'], ['wind', 'wind']].forEach(function (p) {
+    const f = o[p[0]] ? o[p[0]][1] : null;
+    if (f !== null && f !== undefined && f !== 0) qc.push(p[1] + ':' + f);
+  });
+  return { ts: ms / 1000, point: point, temp_c: val('temp'), prec_mm: val('precipitation10m'), sun_min: val('sun10m'),
+    humidity: val('humidity'), wind_ms: val('wind'), qc: qc.join(' '), source: 'bosai' };
+}
+
+/** アメダスの行を月別シート(amedas_YYYY-MM)へ。シートにもうある時刻は書かない。書いた行の数を返す。 */
+function writeAmedas_(ss, rows) {
+  const now = Date.now();
+  const byMonth = {};
+  rows.forEach(function (r) {
+    if (r.ts * 1000 > now) return;
+    const m = Utilities.formatDate(new Date(r.ts * 1000), TZ, 'yyyy-MM');
+    (byMonth[m] = byMonth[m] || []).push(r);
+  });
+  let n = 0;
+  Object.keys(byMonth).sort().forEach(function (m) {
+    const have = {};
+    readColumns_(ss.getSheetByName('amedas_' + m), AMEDAS_COLS, ['ts']).cols.ts.forEach(function (t) {
+      if (t instanceof Date) have[t.getTime()] = true;
+    });
+    const add = [];
+    byMonth[m].sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
+      const ms = r.ts * 1000;
+      if (have[ms]) return;
+      have[ms] = true;
+      add.push(r);
+    });
+    if (add.length) {
+      writeMonthly_(ss, 'amedas_', AMEDAS_COLS, add, '', {});
+      n += add.length;
+    }
+  });
+  return n;
+}
+
+/**
+ * 時間主導トリガー(1 時間ごと)から呼ばれる。気象庁の bosai の JSON(3 時間ごとのファイルに 10 分値)から、
+ * まだ書いていない時刻を amedas_YYYY-MM に足す。止まっていても 9 日前までなら次の実行で埋まる。
+ */
+function fetchAmedas() {
+  const props = PropertiesService.getScriptProperties();
+  const point = props.getProperty('AMEDAS_POINT') || AMEDAS_POINT;
+  const now = Date.now();
+  const last = Number(props.getProperty('amedas_last') || 0);
+  // 前回の最後の 3 時間は読み直す(あとから出た値を拾う。重なった時刻は書かない)
+  const from = Math.max(last - 3 * 3600000, now - AMEDAS_RT_DAYS * 86400000);
+  const H3 = 3 * 3600000;
+  const reqs = [];
+  for (let t = Math.floor((from + JST_MS) / H3) * H3 - JST_MS; t <= now; t += H3) {
+    const p = jstParts_(t);
+    reqs.push({
+      url: 'https://www.jma.go.jp/bosai/amedas/data/point/' + point + '/' + p.y + pad2_(p.mo) + pad2_(p.d) + '_' + pad2_(p.h) + '.json',
+      muteHttpExceptions: true,
+    });
+  }
+  const rows = [];
+  UrlFetchApp.fetchAll(reqs).forEach(function (res) {
+    if (res.getResponseCode() !== 200) return;
+    let obj;
+    try { obj = JSON.parse(res.getContentText()); } catch (err) { return; }
+    Object.keys(obj || {}).forEach(function (k) {
+      const ms = jmaKeyMs_(k);
+      if (ms !== null) rows.push(amedasFromBosai_(ms, obj[k], point));
     });
   });
-  const env = {};
-  Object.keys(envB).forEach(function (pid) {
-    const bs = Object.keys(envB[pid]).map(Number).sort(function (a, b) { return a - b; });
-    const pick = function (k, mean, scale) {   // scale: 10 なら 0.1 まで、100 なら 0.01 まで
-      return bs.filter(function (b) { return envB[pid][b][k + 1] > 0; }).map(function (b) {
-        const a = envB[pid][b];
-        return [b, Math.round((mean ? a[k] / a[k + 1] : a[k]) * scale) / scale];
-      });
+  const n = writeAmedas_(ss_(), rows);
+  const maxMs = rows.reduce(function (m, r) { return Math.max(m, r.ts * 1000); }, last);
+  if (maxMs > last) props.setProperty('amedas_last', String(Math.min(maxMs, now)));
+  return n;
+}
+
+/** etrn の 1 セル: '--'(現象なし)は zeroDash なら 0。値の後ろの ')' ']'(準正常値など)は外して印を返す。 */
+function etrnNum_(s, zeroDash) {
+  s = String(s).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+  let flag = '';
+  if (s && (s.slice(-1) === ')' || s.slice(-1) === ']')) { flag = s.slice(-1); s = s.slice(0, -1).trim(); }
+  if (s === '--') return { v: zeroDash ? 0 : null, flag: flag };
+  const x = Number(s);
+  return { v: s !== '' && isFinite(x) ? x : null, flag: flag || (s && !isFinite(x) ? s : '') };
+}
+
+/** etrn の 10 分値のページ(1 日分)の HTML → アメダスの行。 */
+function parseEtrn_(html, dayStartMs, point) {
+  const out = [];
+  const reRow = /<tr class="mtx" style="text-align:right;">([\s\S]*?)<\/tr>/g;
+  let m;
+  while ((m = reRow.exec(html)) !== null) {
+    const tds = [];
+    const reTd = /<td[^>]*>([\s\S]*?)<\/td>/g;
+    let t;
+    while ((t = reTd.exec(m[1])) !== null) tds.push(t[1]);
+    const hm = /(\d{1,2}):(\d{2})/.exec(tds[0] || '');
+    if (!hm || tds.length < 7) continue;
+    const ms = dayStartMs + (Number(hm[1]) * 60 + Number(hm[2])) * 60000;
+    const prec = etrnNum_(tds[3], true), temp = etrnNum_(tds[4]), hum = etrnNum_(tds[5]), wind = etrnNum_(tds[6]);
+    const sun = tds.length > 10 ? etrnNum_(tds[10], true) : { v: null, flag: '' };
+    const qc = [['prec', prec], ['temp', temp], ['hum', hum], ['wind', wind], ['sun', sun]]
+      .filter(function (p) { return p[1].flag; }).map(function (p) { return p[0] + ':' + p[1].flag; });
+    out.push({ ts: ms / 1000, point: point, temp_c: temp.v, prec_mm: prec.v, sun_min: sun.v, humidity: hum.v,
+      wind_ms: wind.v, qc: qc.join(' '), source: 'etrn' });
+  }
+  return out;
+}
+
+/**
+ * 過去の分を気象庁の「過去の気象データ」(etrn、1 日 1 ページ)で埋める。エディタから実行する。
+ * AMEDAS_SINCE(またはスクリプトプロパティ AMEDAS_SINCE)から昨日まで、144 行そろっていない日だけを読む。1 回に 40 日まで。
+ */
+function backfillAmedas() {
+  const props = PropertiesService.getScriptProperties();
+  const since = props.getProperty('AMEDAS_SINCE') || AMEDAS_SINCE;
+  const prec = props.getProperty('AMEDAS_PREC_NO') || AMEDAS_ETRN.prec_no;
+  const block = props.getProperty('AMEDAS_BLOCK_NO') || AMEDAS_ETRN.block_no;
+  const point = props.getProperty('AMEDAS_POINT') || AMEDAS_POINT;
+  const ss = ss_();
+  const today = Math.floor((Date.now() + JST_MS) / 86400000) * 86400000 - JST_MS;
+  const count = {};   // その日(0 時 JST の ms)の行の数。24:00 の行は次の日の 0 時なので、前の日に数える
+  let d0 = Date.UTC(Number(since.slice(0, 4)), Number(since.slice(5, 7)) - 1, Number(since.slice(8, 10))) - JST_MS;
+  for (let m = since.slice(0, 7); monthStartMs_(m) < today; m = nextMonth_(m)) {
+    readColumns_(ss.getSheetByName('amedas_' + m), AMEDAS_COLS, ['ts']).cols.ts.forEach(function (t) {
+      if (!(t instanceof Date)) return;
+      const day = Math.floor((t.getTime() - 1 + JST_MS) / 86400000) * 86400000 - JST_MS;
+      count[day] = (count[day] || 0) + 1;
+    });
+  }
+  const days = [];
+  for (; d0 < today && days.length < 40; d0 += 86400000) {
+    if ((count[d0] || 0) < 144) days.push(d0);
+  }
+  const rows = [];
+  UrlFetchApp.fetchAll(days.map(function (d) {
+    const p = jstParts_(d);
+    return {
+      url: 'https://www.data.jma.go.jp/stats/etrn/view/10min_s1.php?prec_no=' + prec + '&block_no=' + block +
+        '&year=' + p.y + '&month=' + p.mo + '&day=' + p.d + '&view=',
+      muteHttpExceptions: true,
     };
-    env[pid] = { rain: pick(0, false, 100), air: pick(2, true, 10), box: pick(4, true, 10) };
+  })).forEach(function (res, i) {
+    if (res.getResponseCode() === 200) parseEtrn_(res.getContentText(), days[i], point).forEach(function (r) { rows.push(r); });
   });
+  const n = writeAmedas_(ss, rows);
+  console.log('アメダス: ' + days.length + ' 日分を読んで ' + n + ' 行を足しました' + (days.length >= 40 ? '(まだ残りがあれば、もう一度実行)' : ''));
+  return n;
+}
 
-  return { start: startMs, end: endMs, now: now, days: days, bucketMin: bucketMin, series: series, env: env };
+// ------------------------------------------------------------------ ノードの台帳・イベント
+
+const SHEET_NODES = 'ノード';
+const SHEET_EVENTS = 'イベント';
+const NODES_COLS = [
+  { k: 'node', h: 'Node' }, { k: 'name', h: '地点' }, { k: 'temp_from', h: '温度の元' }, { k: 'show', h: '表示' },
+  { k: 'sensor_elev_m', h: 'センサの高さ_m' }, { k: 'note', h: 'メモ' },
+];
+const EVENTS_COLS = [
+  { k: 'start', h: '開始', f: 'date' }, { k: 'end', h: '終了', f: 'date' }, { k: 'kind', h: '種類' },
+  { k: 'target', h: '対象' }, { k: 'note', h: '内容' },
+];
+
+/** 「ノード」シート → { node: { name, temp_from, show, ... } }。 */
+function readNodes_(ss) {
+  const t = readColumns_(ss.getSheetByName(SHEET_NODES), NODES_COLS, NODES_COLS.map(function (c) { return c.k; }));
+  const out = {};
+  for (let i = 0; i < t.n; i++) {
+    const node = nodeNum_(t.cols.node[i]);
+    if (node === null) continue;
+    const o = {};
+    NODES_COLS.forEach(function (c) { o[c.k] = t.cols[c.k][i]; });
+    o.node = node;
+    out[node] = o;
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ 10 分の表(view_YYYY-MM)
+
+/*
+ * 1 行 = 10 分(時刻は区切りの時刻 T。行の番号 = 月の初めからの 10 分の数 + 2)。列は:
+ *   ts / amedas_temp_c / amedas_prec_mm / amedas_sun_min
+ *   親機ごと: air_c@<pid> / box_c@<pid> / rain_mm@<pid>(雨量は (T-10 分, T] の合計)
+ *   ノードごと: status_n<node> / dist20_n<node>(20℃換算)/ dist_n<node>(温度補正)/ tsrc_n<node>(補正に使った温度の元)
+ * 計測は CycleTime(なければ Timestamp)、親機の状態は Timestamp を、いちばん近い 10 分に寄せる。同じ区切りに 2 つ以上あれば平均。
+ * 温度は「ノード」シートの温度の元に従う: 親機の ID ならその親機の気温、空なら気温のある親機、どちらも無ければアメダス。
+ * 'amedas' と書けばアメダスだけ。補正の式は c = 331.3 + 0.606 T、20℃換算の距離 × c / 343.4。
+ */
+const SOUND_20C = 343.4;   // 親機の Dist20_cm の音速(m/s)
+
+function soundSpeed_(t) { return 331.3 + 0.606 * t; }
+
+function validAir_(t) { return typeof t === 'number' && isFinite(t) && t > -30 && t < 60 && t !== 85; }
+
+function slotMs_(x) {
+  return x instanceof Date ? Math.round(x.getTime() / SLOT_MS) * SLOT_MS : null;
+}
+
+function mean_(a) { return a && a.n ? a.s / a.n : null; }
+
+function r2_(x) { return x === null ? '' : Math.round(x * 100) / 100; }
+
+/** 1 か月分の 10 分の表を、生の記録から作り直す。 */
+function buildViewMonth_(ss, month, nodesCfg) {
+  const t0 = monthStartMs_(month);
+  const t1 = Math.min(monthStartMs_(nextMonth_(month)), Math.floor(Date.now() / SLOT_MS) * SLOT_MS + SLOT_MS);
+  const nSlot = Math.max(Math.ceil((t1 - t0) / SLOT_MS), 0);
+  const slotOf = function (x) {
+    const ms = slotMs_(x);
+    if (ms === null || ms < t0 || ms >= t0 + nSlot * SLOT_MS) return -1;
+    return (ms - t0) / SLOT_MS;
+  };
+  const acc = function (o, k, v) { const a = o[k] = o[k] || { s: 0, n: 0 }; a.s += v; a.n += 1; };
+
+  // 計測
+  const node = {};   // node -> slot -> { d: {s,n}, st }
+  const dm = readColumns_(ss.getSheetByName('data_' + month), MEAS_COLS, ['ts', 'cycle_ts', 'node', 'status', 'dist_cm']);
+  for (let i = 0; i < dm.n; i++) {
+    const nd = nodeNum_(dm.cols.node[i]);
+    const s = slotOf(dm.cols.cycle_ts[i] instanceof Date ? dm.cols.cycle_ts[i] : dm.cols.ts[i]);
+    if (nd === null || s < 0) continue;
+    const by = node[nd] = node[nd] || {};
+    const c = by[s] = by[s] || { st: '' };
+    const st = String(dm.cols.status[i]);
+    const d = num_(dm.cols.dist_cm[i]);
+    if (OK_STATUSES[st] && d !== null) { acc(c, 'd', d); c.st = 'OK'; } else if (c.st !== 'OK') c.st = st;
+  }
+  // 親機の地点の気温・雨量
+  const env = {};    // pid -> slot -> { air, box, rain }
+  const hm = readColumns_(ss.getSheetByName('health_' + month), HEALTH_COLS, ['ts', 'parent', 'rain_mm', 'air_c', 'box_c']);
+  for (let i = 0; i < hm.n; i++) {
+    const s = slotOf(hm.cols.ts[i]);
+    if (s < 0) continue;
+    const pid = String(hm.cols.parent[i] || DEFAULT_PARENT).trim();
+    const by = env[pid] = env[pid] || {};
+    const c = by[s] = by[s] || {};
+    const air = num_(hm.cols.air_c[i]), box = num_(hm.cols.box_c[i]), rain = num_(hm.cols.rain_mm[i]);
+    if (air !== null && validAir_(air)) acc(c, 'air', air);
+    if (box !== null && validAir_(box)) acc(c, 'box', box);
+    if (rain !== null) { c.rain = (c.rain || 0) + rain; c.hasRain = true; }
+  }
+  // アメダス
+  const am = {};     // slot -> { t, p, sun }
+  const amc = readColumns_(ss.getSheetByName('amedas_' + month), AMEDAS_COLS, ['ts', 'temp_c', 'prec_mm', 'sun_min']);
+  for (let i = 0; i < amc.n; i++) {
+    const s = slotOf(amc.cols.ts[i]);
+    if (s < 0) continue;
+    am[s] = { t: num_(amc.cols.temp_c[i]), p: num_(amc.cols.prec_mm[i]), sun: num_(amc.cols.sun_min[i]) };
+  }
+
+  const pids = Object.keys(env).sort();
+  const nodes = Object.keys(node).map(Number).sort(function (a, b) { return a - b; });
+  const header = ['ts', 'amedas_temp_c', 'amedas_prec_mm', 'amedas_sun_min'];
+  pids.forEach(function (p) { header.push('air_c@' + p, 'box_c@' + p, 'rain_mm@' + p); });
+  nodes.forEach(function (n) { header.push('status_n' + n, 'dist20_n' + n, 'dist_n' + n, 'tsrc_n' + n); });
+
+  const values = [header];
+  for (let s = 0; s < nSlot; s++) {
+    const a = am[s] || {};
+    const row = [new Date(t0 + s * SLOT_MS), v_(a.t), v_(a.p), v_(a.sun)];
+    const airOf = {};
+    pids.forEach(function (p) {
+      const e = env[p][s] || {};
+      airOf[p] = mean_(e.air);
+      row.push(r2_(mean_(e.air)), r2_(mean_(e.box)), e.hasRain ? r2_(e.rain) : '');
+    });
+    nodes.forEach(function (n) {
+      const c = node[n][s];
+      const d20 = c ? mean_(c.d) : null;
+      // 補正に使う温度
+      const from = String((nodesCfg[n] && nodesCfg[n].temp_from) || '').trim();
+      let temp = null, src = '';
+      if (from && from !== 'amedas' && airOf[from] !== null && airOf[from] !== undefined) { temp = airOf[from]; src = from; }
+      if (temp === null && !from) {
+        for (let j = 0; j < pids.length; j++) {
+          if (airOf[pids[j]] !== null && airOf[pids[j]] !== undefined) { temp = airOf[pids[j]]; src = pids[j]; break; }
+        }
+      }
+      if (temp === null && typeof a.t === 'number') { temp = a.t; src = 'amedas'; }
+      const dist = (d20 !== null && temp !== null) ? d20 * soundSpeed_(temp) / SOUND_20C : null;
+      row.push(c ? c.st : '', r2_(d20), r2_(dist), d20 !== null && temp !== null ? src : '');
+    });
+    values.push(row);
+  }
+
+  const name = 'view_' + month;
+  const sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  sh.clear();
+  if (values.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), values.length - sh.getMaxRows());
+  sh.getRange(1, 1, values.length, header.length).setValues(values);
+  sh.getRange(1, 1, 1, header.length).setFontWeight('bold');
+  sh.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm');
+  sh.setFrozenRows(1);
+  return nSlot;
+}
+
+/** 月ごとの元のシートの大きさ(変わったら作り直す)。 */
+function viewSig_(ss, month) {
+  return ['data_', 'health_', 'amedas_', 'ノード'].map(function (p) {
+    const sh = ss.getSheetByName(p === 'ノード' ? SHEET_NODES : p + month);
+    return sh ? sh.getLastRow() + 'x' + sh.getLastColumn() : '-';
+  }).join('/');
+}
+
+/**
+ * 時間主導トリガー(30 分ごと)から呼ばれる。元のシートが変わった月の 10 分の表を作り直す(1 回に 3 か月まで)。
+ * 遅れて届いた計測(store-and-forward)も、その月を作り直すので入る。
+ */
+function buildView() {
+  const ss = ss_();
+  const props = PropertiesService.getScriptProperties();
+  const months = {};
+  ss.getSheets().forEach(function (sh) {
+    const m = /^(data|health|amedas)_(\d{4}-\d{2})$/.exec(sh.getName());
+    if (m) months[m[2]] = true;
+  });
+  const nodesCfg = readNodes_(ss);
+  let done = 0;
+  Object.keys(months).sort().reverse().forEach(function (m) {
+    if (done >= 3) return;
+    const sig = viewSig_(ss, m);
+    const now = Date.now();
+    const isCurrent = Utilities.formatDate(new Date(now), TZ, 'yyyy-MM') === m;
+    // 今の月は、表の行が今の時刻まで延びるように毎回作り直す
+    if (!isCurrent && props.getProperty('view_sig_' + m) === sig && ss.getSheetByName('view_' + m)) return;
+    buildViewMonth_(ss, m, nodesCfg);
+    props.setProperty('view_sig_' + m, sig);
+    done++;
+  });
+  return done;
+}
+
+// ------------------------------------------------------------------ ファイルへの書き出し(正本)
+
+/*
+ * 毎晩、月別シートと台帳を CSV にして Drive のフォルダ(スクリプトプロパティ ARCHIVE_FOLDER_ID、
+ * 無ければ「tanbo_archive」を作る)に書く。CSV がデータの正本: シートは受け口と直近の表示用。
+ *   meas_YYYY-MM.csv / health_YYYY-MM.csv / amedas_YYYY-MM.csv / view_YYYY-MM.csv / nodes.csv / events.csv / columns.csv
+ * 列名は親機のキー、時刻は '2026-12-04T14:30:00+09:00'。行は時刻の順。前回から変わっていないシートは書き直さない。
+ */
+function archiveFolder_(props) {
+  const id = props.getProperty('ARCHIVE_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  const f = DriveApp.createFolder('tanbo_archive');
+  props.setProperty('ARCHIVE_FOLDER_ID', f.getId());
+  return f;
+}
+
+function isoJst_(d) {
+  return new Date(d.getTime() + JST_MS).toISOString().slice(0, 19) + '+09:00';
+}
+
+function csvCell_(x) {
+  if (x instanceof Date) return isoJst_(x);
+  if (x === null || x === undefined) return '';
+  const s = String(x);
+  return /[",\r\n]/.test(s) || s !== s.trim() ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/** シート全体 → CSV(列名はキー)。先頭の列が日時なら時刻の順に並べる。 */
+function sheetCsv_(sh, cols) {
+  const v = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), Math.max(sh.getLastColumn(), 1)).getValues();
+  const keys = headerKeys_(v[0], cols);
+  const use = [];
+  keys.forEach(function (k, i) { if (k !== null) use.push(i); });
+  const body = v.slice(1).filter(function (r) { return r.some(function (x) { return x !== ''; }); });
+  if (body.length && body.every(function (r) { return r[0] instanceof Date || r[0] === ''; })) {
+    body.sort(function (a, b) { return (a[0] instanceof Date ? a[0].getTime() : 0) - (b[0] instanceof Date ? b[0].getTime() : 0); });
+  }
+  return [use.map(function (i) { return keys[i]; }).join(',')].concat(body.map(function (r) {
+    return use.map(function (i) { return csvCell_(r[i]); }).join(',');
+  })).join('\n') + '\n';
+}
+
+function writeFile_(folder, name, text) {
+  const it = folder.getFilesByName(name);
+  if (it.hasNext()) it.next().setContent(text);
+  else folder.createFile(name, text, 'text/csv');
+}
+
+/** 列の対応表(シートの見出し ↔ ファイルの列名)。 */
+function columnsCsv_() {
+  const lines = ['table,key,sheet_header'];
+  [['meas', MEAS_COLS], ['health', HEALTH_COLS], ['amedas', AMEDAS_COLS], ['nodes', NODES_COLS], ['events', EVENTS_COLS]].forEach(function (t) {
+    t[1].forEach(function (c) { lines.push([t[0], c.k, c.h].map(csvCell_).join(',')); });
+  });
+  return lines.join('\n') + '\n';
+}
+
+/** 時間主導トリガー(毎晩)から呼ばれる。エディタから実行してもよい。書き直したファイルの数を返す。 */
+function exportArchive() {
+  const ss = ss_();
+  const props = PropertiesService.getScriptProperties();
+  const folder = archiveFolder_(props);
+  let n = 0;
+  ss.getSheets().forEach(function (sh) {
+    const name = sh.getName();
+    let file = null, cols = null;
+    const m = /^(data_|health_|amedas_|view_)(\d{4}-\d{2})$/.exec(name);
+    if (m) { file = TABLES[m[1]].file + m[2] + '.csv'; cols = TABLES[m[1]].cols; }
+    else if (name === SHEET_NODES) { file = 'nodes.csv'; cols = NODES_COLS; }
+    else if (name === SHEET_EVENTS) { file = 'events.csv'; cols = EVENTS_COLS; }
+    if (!file) return;
+    const sig = sh.getLastRow() + 'x' + sh.getLastColumn();
+    const key = 'exp_' + name;
+    // 台帳・イベント・10 分の表は中身が書き換わるので毎回、月別の記録は行が増えたときだけ
+    if (m && m[1] !== 'view_' && props.getProperty(key) === sig) return;
+    writeFile_(folder, file, sheetCsv_(sh, cols));
+    props.setProperty(key, sig);
+    n++;
+  });
+  writeFile_(folder, 'columns.csv', columnsCsv_());
+  return n;
 }
 
 // ------------------------------------------------------------------ alert
@@ -748,6 +1374,21 @@ function setup() {
       sh.getRange(name === SHEET_ASSIGN ? 'B:B' : 'F:F').setNumberFormat('@');  // 担当親機 / Valid/Tries
     }
   });
+  {
+    // ノードの台帳: 分担シートにあって台帳に無いノードの行だけ足す(既にある行は書き換えない)。温度の元が空 = 気温のある親機 → アメダス
+    const sh = getOrCreateSheet_(ss, SHEET_NODES, NODES_COLS.map(function (c) { return c.h; }));
+    const have = readNodes_(ss);
+    const add = Object.keys(readAssign_(ss)).map(Number).concat(INITIAL_ASSIGN.map(function (a) { return a[0]; }))
+      .filter(function (n, i, a) { return a.indexOf(n) === i && !have[n]; }).sort(function (a, b) { return a - b; });
+    if (add.length) {
+      const start = Math.max(sh.getLastRow(), 1) + 1;
+      sh.getRange(start, 1, add.length, NODES_COLS.length).setValues(add.map(function (n) { return [n, '', '', '', '', '']; }));
+    }
+    sh.getRange('A:A').setNumberFormat('0');
+    sh.getRange('C:C').setNumberFormat('@');
+    const ev = getOrCreateSheet_(ss, SHEET_EVENTS, EVENTS_COLS.map(function (c) { return c.h; }));
+    ev.getRange('A:B').setNumberFormat('yyyy-mm-dd hh:mm');
+  }
   const parentSh = ss.getSheetByName(SHEET_PARENT);
   if (parentSh) {   // 値の列: 最終ハートビート(2 行目)は日時、ほかは文字列(書式を消すだけでは日付の表示が残った)
     parentSh.getRange('B2:Z2').setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -765,8 +1406,8 @@ function setup() {
       ss.deleteSheet(sh);
     }
   });
-  // 並び順: 最新, 親機, 分担, 説明, (月別シート…)
-  [SHEET_LATEST, SHEET_PARENT, SHEET_ASSIGN, SHEET_HELP].forEach(function (name, i) {
+  // 並び順: 最新, 親機, 分担, ノード, イベント, 説明, (月別シート…)
+  [SHEET_LATEST, SHEET_PARENT, SHEET_ASSIGN, SHEET_NODES, SHEET_EVENTS, SHEET_HELP].forEach(function (name, i) {
     ss.setActiveSheet(ss.getSheetByName(name));
     ss.moveActiveSheet(i + 1);
   });
@@ -778,11 +1419,16 @@ function setup() {
   console.log('書き込み先: ' + ss.getName() + ' ' + ss.getUrl());
   console.log('TOKEN = ' + props.getProperty('TOKEN') + '  ← 親機の [upload] token に設定');
 
+  // 時間主導トリガー: 途絶の見張り(10 分)、アメダス(1 時間)、10 分の表(30 分)、ファイルへの書き出し(毎晩 3 時台)
+  const TRIGGERS = ['checkStale', 'fetchAmedas', 'buildView', 'exportArchive'];
   ScriptApp.getProjectTriggers()
-    .filter(function (t) { return t.getHandlerFunction() === 'checkStale'; })
+    .filter(function (t) { return TRIGGERS.indexOf(t.getHandlerFunction()) >= 0; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('checkStale').timeBased().everyMinutes(10).create();
-  console.log('checkStale トリガーを設定しました');
+  ScriptApp.newTrigger('fetchAmedas').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('buildView').timeBased().everyMinutes(30).create();
+  ScriptApp.newTrigger('exportArchive').timeBased().everyDays(1).atHour(3).create();
+  console.log('トリガーを設定しました: ' + TRIGGERS.join(', '));
 }
 
 /** 「説明」シート: 列と status の意味。setup() のたびに書き直す。 */
@@ -796,6 +1442,14 @@ function writeHelp_(ss) {
     ['親機', '親機ごとに 1 列。最新のハートビート。40 分途絶えるとメール通知'],
     ['分担', 'ノードごとの担当親機。親機はここで自分の担当になっているノードだけを測る。担当親機の列は手で書き換えてよい。' +
       '親機が 30 分途絶えると、その親機の担当(親機の地点のノードを除く)を動いている親機へ自動で移す。戻すのは手動'],
+    ['ノード', 'ノードの台帳。地点の名前、温度の元(温度補正に使う気温: 親機の ID / amedas / 空 = 気温のある親機、無ければアメダス)、' +
+      '表示(0 でグラフに出さない)、センサの高さ。手で書き換えてよい'],
+    ['イベント', '電池交換・堰の操作・センサの付け直し・研究室で動かしていた期間など。開始・終了・種類・対象(ノードや親機)・内容。解析で期間を除く・分けるのに使う'],
+    ['amedas_YYYY-MM', '気象庁のアメダス(三島)の 10 分値。1 時間ごとに取る(bosai)。過去の分は backfillAmedas() で(etrn)。時刻は 10 分の区間の終わり'],
+    ['view_YYYY-MM', '10 分の表(自動で作る。手で書き換えない)。1 行 = 10 分。ノードごとの 20℃換算の距離と温度補正した距離、補正に使った温度の元、' +
+      '親機ごとの気温・雨量、アメダスの気温・雨量。30 分ごとに作り直す'],
+    ['ファイル(正本)', '毎晩、月別シートと台帳を CSV にして Drive の tanbo_archive に書く(meas_ / health_ / amedas_ / view_ / nodes / events / columns)。' +
+      '列名は親機のキー(対応は columns.csv)。データの正本はこのファイル'],
     ['', ''],
     ['Parent / 親機', 'その行を記録した親機(parent_id)'],
     ['Timestamp', '親機が応答を受けた時刻'],
@@ -815,6 +1469,8 @@ function writeHelp_(ss) {
     ['RainWindow_s', '(health_)雨を数えた区間の長さ(秒)。周期の切り替えや起動の直後は 600 と限らない'],
     ['RainTotal_tips', '(health_)親機の起動からの転倒回数の累計。BootId が変わると 0 から'],
     ['Air_C / Box_C', '(health_)気温と箱の中の温度(DS18B20)。超音波の温度補正に使う。読めなければ空'],
+    ['dist_n<ノード>', '(view_)温度補正した距離。20℃換算の距離 × (331.3 + 0.606 T) / 343.4。T は tsrc_n<ノード> の元の気温'],
+    ['Prec10m_mm / Sun10m_min', '(amedas_)10 分間の雨量と日照時間。QC は気象庁の品質の印(空 = 正常)'],
     ['', ''],
     ['OK', '正常'],
     ['NO_ECHO', '子機は応答したが有効エコーが 0 回(水面が測定範囲外、管内の障害物など)'],

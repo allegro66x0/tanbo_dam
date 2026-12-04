@@ -86,6 +86,17 @@ function makeEnv() {
     insertRowsAfter(_, n) { this.maxRows += n; }
     setFrozenRows() {}
   }
+  const triggers = [];
+  const fetched = [];
+  const drive = { files: {}, folder: null };
+  const driveFolder = {
+    getId: () => 'FOLDER1',
+    getFilesByName: (n) => {
+      let done = !(n in drive.files);
+      return { hasNext: () => !done, next: () => { done = true; return { setContent: (t) => { drive.files[n] = t; } }; } };
+    },
+    createFile: (n, t) => { drive.files[n] = t; },
+  };
   const order = ['シート1'];
   sheets['シート1'] = new Sheet('シート1');
   const opened = [];
@@ -139,13 +150,31 @@ function makeEnv() {
       }),
     },
     ScriptApp: {
-      getProjectTriggers: () => [],
-      deleteTrigger: () => {},
-      newTrigger: () => ({ timeBased() { return this; }, everyMinutes() { return this; }, create() {} }),
+      getProjectTriggers: () => triggers.map((t) => ({ getHandlerFunction: () => t.fn })),
+      deleteTrigger: (t) => { const i = triggers.findIndex((x) => x.fn === t.getHandlerFunction()); if (i >= 0) triggers.splice(i, 1); },
+      newTrigger: (fn) => {
+        const t = { fn };
+        return {
+          timeBased() { return this; }, everyMinutes(n) { t.every = n + 'm'; return this; },
+          everyHours(n) { t.every = n + 'h'; return this; }, everyDays(n) { t.every = n + 'd'; return this; },
+          atHour(h) { t.at = h; return this; }, create() { triggers.push(t); },
+        };
+      },
+    },
+    UrlFetchApp: {
+      fetchAll: (reqs) => reqs.map((r) => {
+        fetched.push(r.url);
+        const hit = env.web(r.url);
+        return { getResponseCode: () => (hit === null ? 404 : 200), getContentText: () => hit || '' };
+      }),
+    },
+    DriveApp: {
+      createFolder: (name) => { drive.folder = name; return driveFolder; },
+      getFolderById: () => driveFolder,
     },
     Date, JSON, Math, Number, String, Array, Object,
   };
-  const env = { ctx, props, sheets, mails, order, opened, getTz: () => tz, activeUser: '' };
+  const env = { ctx, props, sheets, mails, order, opened, getTz: () => tz, activeUser: '', triggers, fetched, drive, web: () => null };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(__dirname + '/Code.gs', 'utf8'), ctx);
   return env;
@@ -160,11 +189,11 @@ const payloads = JSON.parse(fs.readFileSync(__dirname + '/test_payloads.json', '
 const env = makeEnv();
 env.ctx.setup();
 assert.strictEqual(env.getTz(), 'Asia/Tokyo');
-assert.deepStrictEqual(env.order, ['最新', '親機', '分担', '説明']);  // 空のシート1は削除
+assert.deepStrictEqual(env.order, ['最新', '親機', '分担', 'ノード', 'イベント', '説明']);  // 空のシート1は削除
 assert.strictEqual(env.opened[0], '1UDnr3DmX6d8fwvJzFMTeNSNxzkm9DyW7RCXji2xLfSQ');
 assert.ok(env.sheets['説明'].data.length > 10);
 env.ctx.setup();                                                      // 2回目も安全
-assert.deepStrictEqual(env.order, ['最新', '親機', '分担', '説明']);
+assert.deepStrictEqual(env.order, ['最新', '親機', '分担', 'ノード', 'イベント', '説明']);
 const token = env.props.TOKEN;
 assert.ok(token && token.length === 32);
 
@@ -254,7 +283,7 @@ assert.ok(env.mails[1][1].includes('復旧'));
 
 assert.strictEqual(JSON.parse(env.ctx.doGet().body).ok, true);
 // 月別シートは説明シートの後ろに並ぶ
-assert.deepStrictEqual(env.order.slice(0, 4), ['最新', '親機', '分担', '説明']);
+assert.deepStrictEqual(env.order.slice(0, 6), ['最新', '親機', '分担', 'ノード', 'イベント', '説明']);
 // SPREADSHEET_ID プロパティで書き込み先を上書きできる
 env.props.SPREADSHEET_ID = 'other';
 post(env, { ...health, token, rows: [{ ...health.rows[0], id: 100, ts: Date.now() / 1000 }] });
@@ -631,3 +660,206 @@ assert.strictEqual(env.opened[env.opened.length - 1], 'other');
   assert.ok(plain(e.ctx.dashHistory('x', 0)).days === 7);
 }
 console.log('GAS tests passed');
+// ---------------------------------------------------------------- 見出しの名前で書く・定義に無い列を足す(v2.7.0)
+{
+  const e = makeEnv();
+  e.ctx.setup();
+  const tok = e.props.TOKEN;
+  const now = Date.now() / 1000;
+  const hm = e.ctx.Utilities.formatDate(new Date(now * 1000), 'Asia/Tokyo', 'yyyy-MM');
+  // 親機に項目(lux)を足しても GAS は直さなくてよい。名前の正しくないキーは足さない
+  const h1 = { ...health.rows[0], id: 1, ts: now, lux: 1234, 'Bad-Key': 1 };
+  const h2 = { ...health.rows[0], id: 2, ts: now + 1 };
+  assert.ok(post(e, { ...health, token: tok, db_uuid: 'aaaa0701', rows: [h1, h2] }).ok);
+  const hs = e.sheets['health_' + hm];
+  assert.strictEqual(hs.data[0][27], 'lux');
+  assert.ok(!hs.data[0].includes('Bad-Key'));
+  assert.strictEqual(hs.data[1][27], 1234);
+  assert.strictEqual(hs.data[2][27], '');
+  // 計測の mac・boot_id はシートに書かない(健全性の行にある)
+  assert.ok(post(e, { ...meas, token: tok, db_uuid: 'aaaa0702', rows: [{ ...meas.rows[0], id: 1, ts: now }] }).ok);
+  const ds = e.sheets['data_' + hm];
+  assert.ok(!ds.data[0].includes('mac') && !ds.data[0].includes('boot_id'));
+  // 列の並びが違うシートにも、見出しの名前で書く(Tries が 2 つあっても順に割り当てる)
+  ds.data[0] = ds.data[0].slice();
+  const old = ds.data[0];
+  [old[9], old[19]] = [old[19], old[9]];   // 名前は同じ Tries なので入れ替えても同じ見出し
+  [old[4], old[5]] = [old[5], old[4]];     // Dist20_cm と EchoMed_us を入れ替え
+  assert.ok(post(e, { ...meas, token: tok, db_uuid: 'aaaa0702', rows: [{ ...meas.rows[0], id: 2, ts: now, dist_cm: 77.7, med_us: 4520, n_try: 7, tries: 2 }] }).ok);
+  const last = ds.data[ds.data.length - 1];
+  assert.strictEqual(last[old.indexOf('Dist20_cm')], 77.7);
+  assert.strictEqual(last[old.indexOf('EchoMed_us')], 4520);
+  assert.strictEqual(last[9], 7);    // 前の Tries = n_try
+  assert.strictEqual(last[19], 2);   // 後ろの Tries = tries
+  const keys = e.ctx.headerKeys_(['Timestamp', 'Tries', 'X', '', 'Tries'], require('vm').runInContext('MEAS_COLS', e.ctx));
+  assert.deepStrictEqual(Array.from(keys), ['ts', 'n_try', 'X', null, 'tries']);
+}
+// ---------------------------------------------------------------- アメダス(v2.7.0)
+{
+  const e = makeEnv();
+  e.ctx.setup();
+  assert.deepStrictEqual(e.triggers.map((t) => [t.fn, t.every || '', t.at === undefined ? '' : t.at]),
+    [['checkStale', '10m', ''], ['fetchAmedas', '1h', ''], ['buildView', '30m', ''], ['exportArchive', '1d', 3]]);
+  e.ctx.setup();
+  assert.strictEqual(e.triggers.length, 4);   // 2 回目も増えない
+  // bosai: 3 時間ごとのファイルに 10 分値
+  e.web = (url) => {
+    const m = /point\/50206\/(\d{4})(\d{2})(\d{2})_(\d{2})\.json$/.exec(url);
+    if (!m) return null;
+    const out = {};
+    for (const mi of [10, 20]) {
+      const key = m[1] + m[2] + m[3] + m[4] + String(mi).padStart(2, '0') + '00';
+      out[key] = { temp: [12.3, mi === 20 ? 1 : 0], precipitation10m: [0.5, 0], sun10m: [3, 0], humidity: [80, 0], wind: [1.2, 0] };
+    }
+    return JSON.stringify(out);
+  };
+  const n1 = e.ctx.fetchAmedas();
+  assert.ok(n1 >= 120, String(n1));                                 // 9 日 × 8 ファイル × 2 行(先の時刻は書かない)
+  assert.ok(e.fetched.length >= 72 && e.fetched.length <= 74);
+  assert.ok(Number(e.props.amedas_last) <= Date.now());
+  const am = Object.keys(e.sheets).filter((k) => k.startsWith('amedas_')).sort();
+  assert.ok(am.length >= 1);
+  const sh = e.sheets[am[am.length - 1]];
+  assert.deepStrictEqual(sh.data[0].slice(0, 4), ['Timestamp', 'Point', 'Temp_C', 'Prec10m_mm']);
+  const r = sh.data[1];
+  assert.ok(r[0] instanceof Date);
+  assert.deepStrictEqual(r.slice(1, 7), ['50206', 12.3, 0.5, 3, 80, 1.2]);
+  assert.ok(sh.data.some((x) => x[7] === 'temp:1'));                // 品質の印
+  assert.ok(sh.data.slice(1).every((x) => x[8] === 'bosai'));
+  // 2 回目: 同じ時刻は書かない
+  e.fetched.length = 0;
+  assert.strictEqual(e.ctx.fetchAmedas(), 0);
+  assert.ok(e.fetched.length <= 3);                                 // 前回の最後から読み直すだけ
+
+  // etrn(過去の気象データ): 1 日 1 ページ。'--' は 0、')' は品質の印、24:00 は次の日の 0 時、空欄は空
+  const g = makeEnv();
+  g.ctx.setup();
+  g.props.AMEDAS_SINCE = '2026-11-20';
+  const row = (hm, p, t, sun) => '<tr class="mtx" style="text-align:right;"><td style="white-space:nowrap">' + hm + '</td>' +
+    '<td class="data_0_0">1020.0</td><td class="data_0_0">1022.0</td><td class="data_0_0">' + p + '</td><td class="data_0_0">' + t + '</td>' +
+    '<td class="data_0_0">60</td><td class="data_0_0">1.5</td><td class="data_0_0" style="text-align:center">西</td>' +
+    '<td class="data_0_0">3.0</td><td class="data_0_0" style="text-align:center">西</td><td class="data_0_0">' + sun + '</td></tr>';
+  g.web = (url) => /10min_s1\.php\?prec_no=50&block_no=47657&year=2026&month=11&day=20&/.test(url)
+    ? '<table>' + row('00:10', '--', '5.0 )', '') + row('00:20', '0.5', '×', '--') + row('24:00', '1.0', '3.0', '') + '</table>'
+    : (/10min_s1\.php/.test(url) ? '<table></table>' : null);
+  g.ctx.backfillAmedas();
+  assert.ok(g.fetched.length >= 10 && g.fetched.length <= 40);
+  assert.ok(g.fetched[0].includes('year=2026&month=11&day=20&'));
+  const a11 = g.sheets['amedas_2026-11'];
+  assert.strictEqual(a11.data.length, 4);                           // 見出し + 3 行
+  const t = (x) => x[0].getTime();
+  assert.strictEqual(t(a11.data[1]), Date.UTC(2026, 10, 19, 15, 10));
+  assert.deepStrictEqual(a11.data[1].slice(2, 5), [5, 0, '']);       // 気温 5.0(印付き)、'--' は 0、空欄は空
+  assert.strictEqual(a11.data[1][7], 'temp:)');
+  assert.strictEqual(a11.data[2][2], '');                            // '×' は欠測
+  assert.strictEqual(a11.data[2][4], 0);                             // 日照の '--' は 0
+  assert.strictEqual(t(a11.data[3]), Date.UTC(2026, 10, 20, 15, 0)); // 24:00 = 21 日 0 時
+  assert.strictEqual(a11.data[3][8], 'etrn');
+  g.ctx.backfillAmedas();                                            // 2 回目: 同じ時刻は書かない
+  assert.strictEqual(a11.data.length, 4);
+}
+// ---------------------------------------------------------------- 10 分の表・温度補正・グラフ・書き出し(v2.7.0)
+{
+  const e = makeEnv();
+  e.ctx.setup();
+  const tok = e.props.TOKEN;
+  const t0 = Date.UTC(2026, 10, 10, 0, 0) / 1000;   // 2026-11-10 09:00 JST
+  const base = meas.rows[0];
+  const mrows = [];
+  let id = 1;
+  for (let k = 0; k < 12; k++) {
+    const cyc = t0 + k * 600;
+    mrows.push({ ...base, id: id++, ts: cyc + 3, cycle_ts: cyc, node: 2, status: 'OK', dist_cm: 100 });
+    mrows.push({ ...base, id: id++, ts: cyc + 4, cycle_ts: cyc, node: 5, status: k === 4 ? 'NO_ECHO' : 'OK', dist_cm: k === 4 ? null : 50 });
+  }
+  mrows.push({ ...base, id: id++, ts: t0 + 63, cycle_ts: t0 + 60, node: 2, status: 'OK', dist_cm: 102 });   // 確認の 60 秒周期: 同じ区切りは平均
+  assert.ok(post(e, { ...meas, token: tok, parent_id: 'parent-2', db_uuid: 'bbbb0701', rows: mrows }).ok);
+  const h2 = [], h1 = [];
+  for (let k = 0; k < 12; k++) {
+    h2.push({ ...health.rows[0], id: k + 1, ts: t0 + k * 600 + 20, rain_mm: k === 1 ? 0.28 : 0, air_c: k < 6 ? 20 : null, box_c: 25 });
+    h1.push({ ...health.rows[0], id: k + 1, ts: t0 + k * 600 + 25, air_c: null });
+  }
+  assert.ok(post(e, { ...health, token: tok, parent_id: 'parent-2', db_uuid: 'bbbb0702', rows: h2 }).ok);
+  assert.ok(post(e, { ...health, token: tok, parent_id: 'parent-1', db_uuid: 'bbbb0703', rows: h1 }).ok);
+  const arows = [];
+  for (let k = 0; k < 12; k++) arows.push({ ts: t0 + k * 600, point: '50206', temp_c: 10, prec_mm: k === 1 ? 0.5 : 0, sun_min: 0, humidity: 90, wind_ms: 1, qc: '', source: 'bosai' });
+  assert.strictEqual(e.ctx.writeAmedas_(e.ctx.ss_(), arows), 12);
+  // 台帳: node 5 はアメダスで補正する
+  const ns = e.sheets['ノード'];
+  assert.deepStrictEqual(ns.data[0], ['Node', '地点', '温度の元', '表示', 'センサの高さ_m', 'メモ']);
+  assert.deepStrictEqual(ns.data.slice(1).map((r) => r[0]), [0, 2, 4, 10, 11]);
+  ns.data.push([5, '試験', 'amedas', '', '', '']);
+
+  assert.ok(e.ctx.buildView() >= 1);
+  const vs = e.sheets['view_2026-11'];
+  const H = vs.data[0];
+  assert.deepStrictEqual(H.slice(0, 4), ['ts', 'amedas_temp_c', 'amedas_prec_mm', 'amedas_sun_min']);
+  assert.deepStrictEqual(H.slice(4), ['air_c@parent-1', 'box_c@parent-1', 'rain_mm@parent-1', 'air_c@parent-2', 'box_c@parent-2', 'rain_mm@parent-2',
+    'status_n2', 'dist20_n2', 'dist_n2', 'tsrc_n2', 'status_n5', 'dist20_n5', 'dist_n5', 'tsrc_n5']);
+  assert.strictEqual(vs.data.length, 1 + 30 * 144);                 // 11 月は 1 か月分(行の番号 = 時刻)
+  const slot0 = (t0 * 1000 - (Date.UTC(2026, 10, 1) - 9 * 3600000)) / 600000;
+  const at = (k, name) => vs.data[1 + slot0 + k][H.indexOf(name)];
+  assert.strictEqual(vs.data[1 + slot0][0].getTime(), t0 * 1000);
+  assert.strictEqual(at(0, 'dist20_n2'), 101);                       // 100 と 102 の平均
+  assert.strictEqual(at(0, 'tsrc_n2'), 'parent-2');                 // 気温のある親機
+  assert.strictEqual(at(0, 'dist_n2'), Math.round(101 * (331.3 + 0.606 * 20) / 343.4 * 100) / 100);
+  assert.strictEqual(at(7, 'tsrc_n2'), 'amedas');                   // 親機の気温が無い → アメダス
+  assert.strictEqual(at(7, 'dist_n2'), Math.round(100 * (331.3 + 0.606 * 10) / 343.4 * 100) / 100);
+  assert.strictEqual(at(0, 'tsrc_n5'), 'amedas');                   // 台帳で amedas
+  assert.deepStrictEqual([at(4, 'status_n5'), at(4, 'dist20_n5'), at(4, 'dist_n5'), at(4, 'tsrc_n5')], ['NO_ECHO', '', '', '']);
+  assert.strictEqual(at(1, 'rain_mm@parent-2'), 0.28);
+  assert.strictEqual(at(1, 'rain_mm@parent-1'), '');                // 雨量計のない親機は空
+  assert.strictEqual(at(1, 'amedas_prec_mm'), 0.5);
+  assert.strictEqual(at(-1, 'status_n2'), '');                      // 記録の無い区切り
+  // 元のシートが変わっていない月は作り直さない(今の月は毎回)
+  const props = e.props;
+  assert.ok(props['view_sig_2026-11']);
+  vs.data[1][1] = 'x';
+  e.ctx.buildView();
+  assert.strictEqual(vs.data[1][1], 'x');
+
+  // グラフ: 10 分の表から
+  e.activeUser = 'me@example.com';
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const end = (t0 + 12 * 600) * 1000;
+  const d = plain(e.ctx.dashHistory(1, end));
+  assert.strictEqual(d.bucketMin, 10);
+  assert.deepStrictEqual(d.series[2][0], [t0 * 1000, 101, 101, 101, 1, 0]);
+  assert.strictEqual(d.seriesC[2][0][1], 101);
+  assert.strictEqual(d.seriesC[2][7][1], 98.2);
+  assert.deepStrictEqual(d.series[5][4], [(t0 + 2400) * 1000, null, null, null, 0, 1]);
+  assert.deepStrictEqual(d.tsrc, { 2: { 'parent-2': 6, amedas: 6 }, 5: { amedas: 11 } });
+  assert.strictEqual(d.amedas.temp.length, 12);
+  assert.strictEqual(d.amedas.rain[1][1], 0.5);
+  assert.strictEqual(d.env['parent-2'].air.length, 6);
+  assert.deepStrictEqual(Object.keys(d.env), ['parent-2']);              // 値の無い親機(温度計・雨量計なし)は出さない
+  const d30 = plain(e.ctx.dashHistory(30, end));
+  assert.strictEqual(d30.bucketMin, 60);
+  assert.deepStrictEqual(d30.series[2][0].slice(1), [100.2, 100, 101, 6, 0]);
+
+  // 書き出し: Drive の tanbo_archive に CSV
+  const n = e.ctx.exportArchive();
+  assert.strictEqual(e.drive.folder, 'tanbo_archive');
+  assert.strictEqual(e.props.ARCHIVE_FOLDER_ID, 'FOLDER1');
+  const files = Object.keys(e.drive.files).sort();
+  ['meas_2026-11.csv', 'health_2026-11.csv', 'amedas_2026-11.csv', 'view_2026-11.csv', 'nodes.csv', 'events.csv', 'columns.csv']
+    .forEach((f) => assert.ok(files.includes(f), f));
+  assert.strictEqual(n, files.length - 1);
+  const mcsv = e.drive.files['meas_2026-11.csv'].split('\n');
+  assert.ok(mcsv[0].startsWith('ts,cycle_ts,node,status,dist_cm,med_us,'));
+  assert.ok(mcsv[1].startsWith('2026-11-10T09:00:03+09:00,2026-11-10T09:00:00+09:00,2,OK,100,'));
+  assert.strictEqual(mcsv.length, 2 + mrows.length);                 // 見出し + 行 + 最後の改行
+  assert.ok(mcsv.indexOf('2026-11-10T09:01:03+09:00') < 0);
+  const order = mcsv.slice(1, -1).map((l) => l.slice(0, 25));
+  assert.deepStrictEqual(order, order.slice().sort());               // 時刻の順
+  const hcsv = e.drive.files['health_2026-11.csv'].split('\n');
+  assert.ok(hcsv[0].includes(',uptime_h,') && hcsv[0].includes(',parent,') && hcsv[0].endsWith(',air_c,box_c'));
+  assert.ok(e.drive.files['columns.csv'].includes('meas,dist_cm,Dist20_cm'));
+  assert.ok(e.drive.files['nodes.csv'].startsWith('node,name,temp_from,show,sensor_elev_m,note\n'));
+  assert.ok(e.drive.files['view_2026-11.csv'].split('\n')[0].startsWith('ts,amedas_temp_c,'));
+  // 値に , や " があっても CSV が崩れない
+  assert.strictEqual(e.ctx.csvCell_('a,"b"'), '"a,""b"""');
+  // 2 回目: 行の増えていない月別の記録は書き直さない(台帳・イベント・10 分の表は毎回)
+  assert.strictEqual(e.ctx.exportArchive(), 3);
+}
+console.log('GAS v2.7.0 tests passed');

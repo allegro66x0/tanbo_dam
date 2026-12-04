@@ -125,11 +125,12 @@
           <button data-d="1">1日</button><button data-d="3">3日</button><button data-d="7">7日</button><button data-d="30">30日</button><button data-d="90">90日</button>
         </span>
         <span class="seg"><button id="histPrev" title="前の期間">◀</button><button id="histNext" title="次の期間">▶</button><button id="histNow">今</button></span>
+        <span class="seg" id="histCorr" title="距離の温度補正"><button data-c="0">20℃換算</button><button data-c="1">温度補正</button></span>
         <span class="sub" id="histRange"></span>
       </div>
       <div class="chips" id="histNodes"></div>
       <div class="chart" id="chDist"><h3>センサから水面までの距離 <span>cm・上ほど水位が高い</span></h3><svg></svg><div class="tip" hidden></div></div>
-      <div class="chart" id="chRain" hidden><h3>雨量 <span id="rainUnit">mm</span></h3><svg></svg><div class="tip" hidden></div></div>
+      <div class="chart" id="chRain" hidden><h3>雨量 <span id="rainUnit">mm</span></h3><div class="chips" id="rainKeys"></div><svg></svg><div class="tip" hidden></div></div>
       <div class="chart" id="chTemp" hidden><h3>温度 <span>℃</span></h3><div class="chips" id="tempKeys"></div><svg></svg><div class="tip" hidden></div></div>
       <div class="sub" id="histNote" style="margin-top:6px"></div>
     </section>
@@ -388,7 +389,7 @@
   }
 
   // ---------------------------------------------------------------- 過去のデータ(グラフ)
-  var H = { days: 7, end: null, data: null, hidden: {}, fetched: 0, busy: false };
+  var H = { days: 7, end: null, data: null, hidden: {}, fetched: 0, busy: false, corr: true };
   var DAY = 86400000, JST = 9 * 3600000;
 
   function jst(ms) { var d = new Date(ms + JST); return { mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() }; }
@@ -426,10 +427,20 @@
     document.getElementById('histRange').textContent = fmtT(d.start, true) + ' 〜 ' + fmtT(d.end, true) +
       (d.bucketMin > 10 ? '(' + bucketText(d.bucketMin) + 'ごとの平均)' : '');
 
+    // 温度補正した距離は 10 分の表(view_)ができている期間だけ。無ければ 20℃換算
+    var hasC = d.seriesC && Object.keys(d.seriesC).length > 0;
+    var useC = H.corr && hasC;
+    document.querySelectorAll('#histCorr button').forEach(function (b) {
+      b.classList.toggle('on', (b.getAttribute('data-c') === '1') === useC);
+      b.disabled = b.getAttribute('data-c') === '1' && !hasC;
+    });
+    var dist = useC ? d.seriesC : d.series;
+    var am = d.amedas || { temp: [], rain: [] };
+
     var nodes = allNodes();
     var chips = document.getElementById('histNodes');
     chips.innerHTML = nodes.map(function (n, i) {
-      var has = d.series[n] && d.series[n].some(function (p) { return p[1] != null; });
+      var has = dist[n] && dist[n].some(function (p) { return p[1] != null; });
       return '<span class="chip' + (H.hidden[n] ? ' off' : '') + '" data-node="' + n + '" title="クリックで表示・非表示">' +
         '<i style="background:' + seriesColor(i) + '"></i>node ' + esc(n) + (has ? '' : ' <span class="sub">記録なし</span>') + '</span>';
     }).join('');
@@ -439,8 +450,8 @@
 
     var lines = [];
     nodes.forEach(function (n, i) {
-      if (H.hidden[n] || !d.series[n]) return;
-      lines.push({ name: 'node ' + n, color: seriesColor(i), pts: d.series[n], fails: true });
+      if (H.hidden[n] || !dist[n]) return;
+      lines.push({ name: 'node ' + n, color: seriesColor(i), pts: dist[n], fails: true });
     });
     var bucketMs = d.bucketMin * 60000;
     drawChart(document.getElementById('chDist'), { t0: d.start, t1: d.end, bucketMs: bucketMs, lines: lines,
@@ -451,11 +462,15 @@
     var rains = pids.filter(function (p) { return d.env[p].rain.length; }).map(function (p, i) {
       return { name: parentName(p), color: seriesColor(i), pts: d.env[p].rain };
     });
+    if (am.rain.length) rains.push({ name: 'アメダス(三島)', color: 'var(--mute)', pts: am.rain });
     var chR = document.getElementById('chRain');
     chR.hidden = !rains.length;
     if (rains.length) {
       document.getElementById('rainUnit').textContent = 'mm・' + bucketText(d.bucketMin) + 'ごとの合計' +
         (rains.length === 1 ? '(' + rains[0].name + ')' : '');
+      document.getElementById('rainKeys').innerHTML = rains.length > 1 ? rains.map(function (t) {
+        return '<span class="chip" style="cursor:default"><i style="background:' + t.color + '"></i>' + esc(t.name) + '</span>';
+      }).join('') : '';
       drawChart(chR, { t0: d.start, t1: d.end, bucketMs: bucketMs, bars: rains, zeroBase: true, unit: 'mm', digits: 2, minSpan: 1, height: 140 });
     }
 
@@ -466,6 +481,7 @@
       });
     });
     temps.forEach(function (t, i) { t.color = seriesColor(i); });
+    if (am.temp.length) temps.push({ name: 'アメダス(三島)', color: 'var(--mute)', pts: am.temp });
     var chT = document.getElementById('chTemp');
     chT.hidden = !temps.length;
     if (temps.length) {
@@ -474,8 +490,21 @@
       }).join('');
       drawChart(chT, { t0: d.start, t1: d.end, bucketMs: bucketMs, lines: temps, unit: '℃', minSpan: 4, height: 160 });
     }
-    document.getElementById('histNote').textContent = '線の切れ目は記録がないか測れなかった時間、距離のグラフの下の短い縦線は測れなかった区切り。' +
-      '1 つのノードだけを表示すると、区切りの中の最小〜最大を帯で出します。細かい値はスプレッドシートの data_ / health_ シートにあります。';
+    // 補正に使った温度の元(ノードごと、この期間の 10 分の数の割合)
+    var srcText = '';
+    if (useC && d.tsrc) {
+      srcText = nodes.filter(function (n) { return !H.hidden[n] && d.tsrc[n]; }).map(function (n) {
+        var o = d.tsrc[n], tot = 0;
+        Object.keys(o).forEach(function (k) { tot += o[k]; });
+        return 'node ' + n + ': ' + Object.keys(o).sort().map(function (k) {
+          return (k === 'amedas' ? 'アメダス' : parentName(k) + ' の気温') + ' ' + Math.round(o[k] / tot * 100) + '%';
+        }).join('・');
+      }).join(' ／ ');
+    }
+    document.getElementById('histNote').textContent = (useC ? '距離は温度補正した値(c = 331.3 + 0.606 T)。補正に使った温度: ' +
+      (srcText || '—') + '。' : (hasC ? '距離は 20℃換算(補正なし)。' : '')) +
+      '線の切れ目は記録がないか測れなかった時間、距離のグラフの下の短い縦線は測れなかった区切り。' +
+      '1 つのノードだけを表示すると、区切りの中の最小〜最大を帯で出します。細かい値はスプレッドシートの view_(10 分の表)・data_ / health_ / amedas_ シートにあります。';
   }
 
   function niceStep(range, target) {
@@ -617,6 +646,9 @@
     loadHist();
   });
   document.getElementById('histNow').addEventListener('click', function () { H.end = null; loadHist(); });
+  document.querySelectorAll('#histCorr button').forEach(function (b) {
+    b.addEventListener('click', function () { H.corr = b.getAttribute('data-c') === '1'; renderHist(); });
+  });
   var resizeTimer = null;
   window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderHist, 150); });
 

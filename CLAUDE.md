@@ -21,7 +21,10 @@
     書かなければ測らない。計画は docs/plan_rain_temp.md
   - web.py + static/index.html: 操作画面(別プロセス tanbo-web)。SQLite を読み取り専用で読み、操作は制御ソケット経由。標準ライブラリのみ
 - `gas/` 受信 GAS。書き込み先はスプレッドシート **tambo_data2**(`SPREADSHEET_ID`)。旧 `tanbo_data` は凍結
-  - `Dashboard.html`: 表示用の画面(「アクセス: 自分のみ」のデプロイで、持ち主だけ)。最新の状態・親機の状態・分担の変更・過去のデータのグラフ(距離・雨量・温度。`dashHistory` が月別シートを期間で読み、長い期間は区切りごとの平均にする)。親機の操作画面へのリンクはスクリプトプロパティ `PARENT_LINKS`
+  - v2.7.0 から: 列は見出しの名前で書く・読む(親機の新しいキーは末尾に列を足す)。`amedas_YYYY-MM`(アメダス三島、`fetchAmedas` / `backfillAmedas`)、
+    「ノード」(台帳、温度の元)・「イベント」シート、`view_YYYY-MM`(10 分の表、温度補正、`buildView`)。
+    **データの正本は `exportArchive` が毎晩 Drive の `tanbo_archive` に書く CSV**(列名は親機のキー)。シートは受け口と直近の表示用
+  - `Dashboard.html`: 表示用の画面(「アクセス: 自分のみ」のデプロイで、持ち主だけ)。最新の状態・親機の状態・分担の変更・過去のデータのグラフ(距離・雨量・温度。`dashHistory` が 10 分の表から期間の行だけを読み、長い期間は区切りごとの平均にする。20℃換算 / 温度補正の切り替え、アメダスの雨量・気温を重ねる)。親機の操作画面へのリンクはスクリプトプロパティ `PARENT_LINKS`
 - `child/tanbo_child_v2/` 子機ファーム(ESP32-WROVER + HC-SR04)。全子機同一コード
 - `docs/PROTOCOL.md` 子機↔親機プロトコル v2
 
