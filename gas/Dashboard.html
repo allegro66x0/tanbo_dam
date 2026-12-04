@@ -497,7 +497,8 @@
         var o = d.tsrc[n], tot = 0;
         Object.keys(o).forEach(function (k) { tot += o[k]; });
         return 'node ' + n + ': ' + Object.keys(o).sort().map(function (k) {
-          return (k === 'amedas' ? 'アメダス' : parentName(k) + ' の気温') + ' ' + Math.round(o[k] / tot * 100) + '%';
+          return (k === 'amedas' ? 'アメダス' : k === 'amedas_interp' ? 'アメダス(欠けを補間)' : parentName(k) + ' の気温') +
+            ' ' + Math.round(o[k] / tot * 100) + '%';
         }).join('・');
       }).join(' ／ ');
     }

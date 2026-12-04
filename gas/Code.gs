@@ -980,8 +980,10 @@ function parseEtrn_(html, dayStartMs, point) {
 }
 
 /**
- * 過去の分を気象庁の「過去の気象データ」(etrn、1 日 1 ページ)で埋める。エディタから実行する。
+ * 欠けた日を気象庁の「過去の気象データ」(etrn、1 日 1 ページ)で埋める。毎朝のトリガーと、エディタから。
  * AMEDAS_SINCE(またはスクリプトプロパティ AMEDAS_SINCE)から昨日まで、144 行そろっていない日だけを読む。1 回に 40 日まで。
+ * bosai の 3 時間ごとのファイルは、あとから見ても中身が欠けていることがある(2026-12-04 に確認。例: 11-30 の 12 時のファイルが 1 件だけ)。
+ * etrn は前の日の分までそろうので、bosai で欠けた時刻はここで埋まる(すでにある時刻は書き直さない)。
  */
 function backfillAmedas() {
   const props = PropertiesService.getScriptProperties();
@@ -1057,6 +1059,7 @@ function readNodes_(ss) {
  *   ノードごと: status_n<node> / dist20_n<node>(20℃換算)/ dist_n<node>(温度補正)/ tsrc_n<node>(補正に使った温度の元)
  * 計測は CycleTime(なければ Timestamp)、親機の状態は Timestamp を、いちばん近い 10 分に寄せる。同じ区切りに 2 つ以上あれば平均。
  * 温度は「ノード」シートの温度の元に従う: 親機の ID ならその親機の気温、空なら気温のある親機、どちらも無ければアメダス。
+ * アメダスの欠けは前後 60 分以内から直線で補い、元を 'amedas_interp' とする。
  * 'amedas' と書けばアメダスだけ。補正の式は c = 331.3 + 0.606 T、20℃換算の距離 × c / 343.4。
  */
 const SOUND_20C = 343.4;   // 親機の Dist20_cm の音速(m/s)
@@ -1121,6 +1124,24 @@ function buildViewMonth_(ss, month, nodesCfg) {
     am[s] = { t: num_(amc.cols.temp_c[i]), p: num_(amc.cols.prec_mm[i]), sun: num_(amc.cols.sun_min[i]) };
   }
 
+  // 補正に使うアメダスの気温: 欠けた区切りは前後の値(60 分以内)から直線で補う。最後の区切り(まだ取っていない)は 30 分以内の前の値
+  const amT = [];   // slot -> { t, interp }
+  {
+    let prev = -1;
+    for (let s = 0; s < nSlot; s++) {
+      if (am[s] && typeof am[s].t === 'number') { amT[s] = { t: am[s].t, interp: false }; prev = s; continue; }
+      let next = -1;
+      for (let k = s + 1; k <= Math.min(s + 6, nSlot - 1); k++) {
+        if (am[k] && typeof am[k].t === 'number') { next = k; break; }
+      }
+      if (prev >= 0 && next >= 0 && next - prev <= 6) {
+        amT[s] = { t: am[prev].t + (am[next].t - am[prev].t) * (s - prev) / (next - prev), interp: true };
+      } else if (prev >= 0 && next < 0 && s - prev <= 3) {
+        amT[s] = { t: am[prev].t, interp: true };
+      }
+    }
+  }
+
   const pids = Object.keys(env).sort();
   const nodes = Object.keys(node).map(Number).sort(function (a, b) { return a - b; });
   const header = ['ts', 'amedas_temp_c', 'amedas_prec_mm', 'amedas_sun_min'];
@@ -1149,7 +1170,7 @@ function buildViewMonth_(ss, month, nodesCfg) {
           if (airOf[pids[j]] !== null && airOf[pids[j]] !== undefined) { temp = airOf[pids[j]]; src = pids[j]; break; }
         }
       }
-      if (temp === null && typeof a.t === 'number') { temp = a.t; src = 'amedas'; }
+      if (temp === null && amT[s]) { temp = amT[s].t; src = amT[s].interp ? 'amedas_interp' : 'amedas'; }
       const dist = (d20 !== null && temp !== null) ? d20 * soundSpeed_(temp) / SOUND_20C : null;
       row.push(c ? c.st : '', r2_(d20), r2_(dist), d20 !== null && temp !== null ? src : '');
     });
@@ -1419,13 +1440,15 @@ function setup() {
   console.log('書き込み先: ' + ss.getName() + ' ' + ss.getUrl());
   console.log('TOKEN = ' + props.getProperty('TOKEN') + '  ← 親機の [upload] token に設定');
 
-  // 時間主導トリガー: 途絶の見張り(10 分)、アメダス(1 時間)、10 分の表(30 分)、ファイルへの書き出し(毎晩 3 時台)
-  const TRIGGERS = ['checkStale', 'fetchAmedas', 'buildView', 'exportArchive'];
+  // 時間主導トリガー: 途絶の見張り(10 分)、アメダス(1 時間)、アメダスの欠けを etrn で埋める(毎朝 4 時台)、
+  // 10 分の表(30 分)、ファイルへの書き出し(毎晩 3 時台)
+  const TRIGGERS = ['checkStale', 'fetchAmedas', 'backfillAmedas', 'buildView', 'exportArchive'];
   ScriptApp.getProjectTriggers()
     .filter(function (t) { return TRIGGERS.indexOf(t.getHandlerFunction()) >= 0; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('checkStale').timeBased().everyMinutes(10).create();
   ScriptApp.newTrigger('fetchAmedas').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('backfillAmedas').timeBased().everyDays(1).atHour(4).create();
   ScriptApp.newTrigger('buildView').timeBased().everyMinutes(30).create();
   ScriptApp.newTrigger('exportArchive').timeBased().everyDays(1).atHour(3).create();
   console.log('トリガーを設定しました: ' + TRIGGERS.join(', '));
@@ -1445,7 +1468,7 @@ function writeHelp_(ss) {
     ['ノード', 'ノードの台帳。地点の名前、温度の元(温度補正に使う気温: 親機の ID / amedas / 空 = 気温のある親機、無ければアメダス)、' +
       '表示(0 でグラフに出さない)、センサの高さ。手で書き換えてよい'],
     ['イベント', '電池交換・堰の操作・センサの付け直し・研究室で動かしていた期間など。開始・終了・種類・対象(ノードや親機)・内容。解析で期間を除く・分けるのに使う'],
-    ['amedas_YYYY-MM', '気象庁のアメダス(三島)の 10 分値。1 時間ごとに取る(bosai)。過去の分は backfillAmedas() で(etrn)。時刻は 10 分の区間の終わり'],
+    ['amedas_YYYY-MM', '気象庁のアメダス(三島)の 10 分値。1 時間ごとに取る(bosai)。欠けた日は毎朝 backfillAmedas() が埋める(etrn)。時刻は 10 分の区間の終わり'],
     ['view_YYYY-MM', '10 分の表(自動で作る。手で書き換えない)。1 行 = 10 分。ノードごとの 20℃換算の距離と温度補正した距離、補正に使った温度の元、' +
       '親機ごとの気温・雨量、アメダスの気温・雨量。30 分ごとに作り直す'],
     ['ファイル(正本)', '毎晩、月別シートと台帳を CSV にして Drive の tanbo_archive に書く(meas_ / health_ / amedas_ / view_ / nodes / events / columns)。' +
@@ -1469,7 +1492,8 @@ function writeHelp_(ss) {
     ['RainWindow_s', '(health_)雨を数えた区間の長さ(秒)。周期の切り替えや起動の直後は 600 と限らない'],
     ['RainTotal_tips', '(health_)親機の起動からの転倒回数の累計。BootId が変わると 0 から'],
     ['Air_C / Box_C', '(health_)気温と箱の中の温度(DS18B20)。超音波の温度補正に使う。読めなければ空'],
-    ['dist_n<ノード>', '(view_)温度補正した距離。20℃換算の距離 × (331.3 + 0.606 T) / 343.4。T は tsrc_n<ノード> の元の気温'],
+    ['dist_n<ノード>', '(view_)温度補正した距離。20℃換算の距離 × (331.3 + 0.606 T) / 343.4。T は tsrc_n<ノード> の元の気温' +
+      '(親機の ID = その親機の気温、amedas = アメダス、amedas_interp = アメダスの欠けを前後 60 分以内から補った値)'],
     ['Prec10m_mm / Sun10m_min', '(amedas_)10 分間の雨量と日照時間。QC は気象庁の品質の印(空 = 正常)'],
     ['', ''],
     ['OK', '正常'],

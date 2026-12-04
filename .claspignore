@@ -1,0 +1,6 @@
+# clasp push で送らないもの(パスは rootDir = gas/ から)
+# 送るのは Code.gs・Dashboard.html・appsscript.json だけ
+**/*
+!Code.gs
+!Dashboard.html
+!appsscript.json

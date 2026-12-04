@@ -7,3 +7,6 @@ __pycache__/
 parent.toml
 !parent/config/parent.example.toml
 *.egg-info/
+
+# clasp(スクリプト ID を公開リポジトリに書かない。雛形は .clasp.json.example)
+.clasp.json

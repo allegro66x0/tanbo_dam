@@ -699,9 +699,9 @@ console.log('GAS tests passed');
   const e = makeEnv();
   e.ctx.setup();
   assert.deepStrictEqual(e.triggers.map((t) => [t.fn, t.every || '', t.at === undefined ? '' : t.at]),
-    [['checkStale', '10m', ''], ['fetchAmedas', '1h', ''], ['buildView', '30m', ''], ['exportArchive', '1d', 3]]);
+    [['checkStale', '10m', ''], ['fetchAmedas', '1h', ''], ['backfillAmedas', '1d', 4], ['buildView', '30m', ''], ['exportArchive', '1d', 3]]);
   e.ctx.setup();
-  assert.strictEqual(e.triggers.length, 4);   // 2 回目も増えない
+  assert.strictEqual(e.triggers.length, 5);   // 2 回目も増えない
   // bosai: 3 時間ごとのファイルに 10 分値
   e.web = (url) => {
     const m = /point\/50206\/(\d{4})(\d{2})(\d{2})_(\d{2})\.json$/.exec(url);
@@ -782,8 +782,11 @@ console.log('GAS tests passed');
   assert.ok(post(e, { ...health, token: tok, parent_id: 'parent-2', db_uuid: 'bbbb0702', rows: h2 }).ok);
   assert.ok(post(e, { ...health, token: tok, parent_id: 'parent-1', db_uuid: 'bbbb0703', rows: h1 }).ok);
   const arows = [];
-  for (let k = 0; k < 12; k++) arows.push({ ts: t0 + k * 600, point: '50206', temp_c: 10, prec_mm: k === 1 ? 0.5 : 0, sun_min: 0, humidity: 90, wind_ms: 1, qc: '', source: 'bosai' });
-  assert.strictEqual(e.ctx.writeAmedas_(e.ctx.ss_(), arows), 12);
+  for (let k = 0; k < 12; k++) {
+    if (k === 8 || k === 9) continue;   // bosai で欠けた区切り
+    arows.push({ ts: t0 + k * 600, point: '50206', temp_c: k === 10 ? 13 : 10, prec_mm: k === 1 ? 0.5 : 0, sun_min: 0, humidity: 90, wind_ms: 1, qc: '', source: 'bosai' });
+  }
+  assert.strictEqual(e.ctx.writeAmedas_(e.ctx.ss_(), arows), 10);
   // 台帳: node 5 はアメダスで補正する
   const ns = e.sheets['ノード'];
   assert.deepStrictEqual(ns.data[0], ['Node', '地点', '温度の元', '表示', 'センサの高さ_m', 'メモ']);
@@ -807,6 +810,11 @@ console.log('GAS tests passed');
   assert.strictEqual(at(7, 'dist_n2'), Math.round(100 * (331.3 + 0.606 * 10) / 343.4 * 100) / 100);
   assert.strictEqual(at(0, 'tsrc_n5'), 'amedas');                   // 台帳で amedas
   assert.deepStrictEqual([at(4, 'status_n5'), at(4, 'dist20_n5'), at(4, 'dist_n5'), at(4, 'tsrc_n5')], ['NO_ECHO', '', '', '']);
+  // アメダスの欠け(k=8・9): 前後(k=7 の 10℃、k=10 の 13℃)から直線で補う
+  assert.strictEqual(at(8, 'amedas_temp_c'), '');
+  assert.strictEqual(at(8, 'tsrc_n2'), 'amedas_interp');
+  assert.strictEqual(at(8, 'dist_n2'), Math.round(100 * (331.3 + 0.606 * 11) / 343.4 * 100) / 100);
+  assert.strictEqual(at(9, 'dist_n2'), Math.round(100 * (331.3 + 0.606 * 12) / 343.4 * 100) / 100);
   assert.strictEqual(at(1, 'rain_mm@parent-2'), 0.28);
   assert.strictEqual(at(1, 'rain_mm@parent-1'), '');                // 雨量計のない親機は空
   assert.strictEqual(at(1, 'amedas_prec_mm'), 0.5);
@@ -828,8 +836,8 @@ console.log('GAS tests passed');
   assert.strictEqual(d.seriesC[2][0][1], 101);
   assert.strictEqual(d.seriesC[2][7][1], 98.2);
   assert.deepStrictEqual(d.series[5][4], [(t0 + 2400) * 1000, null, null, null, 0, 1]);
-  assert.deepStrictEqual(d.tsrc, { 2: { 'parent-2': 6, amedas: 6 }, 5: { amedas: 11 } });
-  assert.strictEqual(d.amedas.temp.length, 12);
+  assert.deepStrictEqual(d.tsrc, { 2: { 'parent-2': 6, amedas: 4, amedas_interp: 2 }, 5: { amedas: 9, amedas_interp: 2 } });
+  assert.strictEqual(d.amedas.temp.length, 10);
   assert.strictEqual(d.amedas.rain[1][1], 0.5);
   assert.strictEqual(d.env['parent-2'].air.length, 6);
   assert.deepStrictEqual(Object.keys(d.env), ['parent-2']);              // 値の無い親機(温度計・雨量計なし)は出さない

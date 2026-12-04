@@ -35,7 +35,7 @@ docs/PROTOCOL.md
 1. tambo_data2 を開き、拡張機能 → Apps Script。`Code.gs` を貼り、プロジェクトの設定で「appsscript.json を表示」にして `appsscript.json` も置き換える
 2. エディタで `setup` を実行(権限を許可)。ログに出る `TOKEN = ...` を控える
    - タイムゾーンが Asia/Tokyo になり、「最新」「親機」「分担」「ノード」「イベント」「説明」シートと、時間主導トリガーが作られる。空の「シート1」は削除される
-     - `checkStale`(10 分ごと、途絶の見張り)、`fetchAmedas`(1 時間ごと、アメダス)、`buildView`(30 分ごと、10 分の表)、`exportArchive`(毎晩 3 時台、CSV の書き出し)
+     - `checkStale`(10 分ごと、途絶の見張り)、`fetchAmedas`(1 時間ごと、アメダス)、`backfillAmedas`(毎朝 4 時台、アメダスの欠けた日を etrn で埋める)、`buildView`(30 分ごと、10 分の表)、`exportArchive`(毎晩 3 時台、CSV の書き出し)
    - v2.7.0 から外部への取得(気象庁)と Drive への書き込みを使うので、更新したあとの `setup` で権限をもう一度許可する
    - 「分担」シートは無いときだけ初期値(`Code.gs` の `INITIAL_ASSIGN`)で作る。あとは手で書き換えてよい
    - 何度実行してもデータは消えない(「説明」シートだけ書き直す)
@@ -44,7 +44,7 @@ docs/PROTOCOL.md
    書き出し先のフォルダを決めるときは `ARCHIVE_FOLDER_ID`(無ければ最初の書き出しでマイドライブに `tanbo_archive` を作る)。
    アメダスの地点を変えるときは `AMEDAS_POINT`(bosai の番号、既定 50206 = 三島)、`AMEDAS_PREC_NO` / `AMEDAS_BLOCK_NO`(etrn の番号、既定 50 / 47657)
 4b. アメダスの過去の分: エディタで `backfillAmedas` を実行する(`AMEDAS_SINCE`、既定 2026-10-01 から昨日までの、そろっていない日を 1 回に 40 日まで)。
-   ログに「まだ残りがあれば」と出たらもう一度。直近 9 日は `fetchAmedas` が埋める
+   ログに「まだ残りがあれば」と出たらもう一度(毎朝のトリガーでも続きが埋まる)。bosai は過去のファイルが欠けていることがあり、その時刻もここで埋まる
 4c. エディタで `buildView` → `exportArchive` を 1 回ずつ実行すると、10 分の表と CSV がすぐにできる(あとはトリガーで)
 5. 表示用の画面: エディタの「ファイル +」→ HTML で `Dashboard` を作り、`Dashboard.html` を貼る。
    デプロイ → 新しいデプロイ → 種類「ウェブアプリ」、実行ユーザー「自分」、**アクセス「自分のみ」**。この URL をスマホのブックマークに入れる
@@ -54,6 +54,29 @@ docs/PROTOCOL.md
      リンクはスクリプトプロパティ `PARENT_LINKS` に保存する(このリポジトリは公開なので、ホスト名をコードに書かない)
 
 `Code.gs` / `Dashboard.html` を直したら「デプロイを管理 → 編集 → 新バージョン」で同じ URL のまま更新する(受信用と画面用の**両方**のデプロイ)。
+
+### clasp で送る(エディタに貼る代わり)
+
+[clasp](https://github.com/google/clasp)(Google の Apps Script 用 CLI、3.4.1 で確認)で、`gas/` のファイルを Apps Script のプロジェクトへ送れる。
+
+1. 最初の 1 回
+   - `npm install -g @google/clasp`
+   - https://script.google.com/home/usersettings で「Google Apps Script API」をオンにする
+   - `clasp login`(ブラウザで許可。`~/.clasprc.json` にこのアカウントの Apps Script・ドライブの権限が保存される。人に渡さない)
+   - `.clasp.json.example` を `.clasp.json` に写し、`scriptId` に Apps Script の「プロジェクトの設定」のスクリプト ID を書く。
+     `.clasp.json` は `.gitignore` に入れてある(公開リポジトリに ID を書かない)
+   - 送る前に一度、今のプロジェクトの中身を別のフォルダに取って見比べる(`clasp push` は上書きで、手元に無いファイルは消える):
+     `clasp pull` を `.clasp.json` を写した空のフォルダで実行する
+2. 送る: リポジトリの一番上で
+   - `clasp status` … 送るファイルの一覧。`Code.gs`・`Dashboard.html`・`appsscript.json` の 3 つだけ(`.claspignore` でテストのファイルを外している)
+   - `clasp push` … マニフェストを変えたときに確認が出たら `clasp push -f`
+3. デプロイを更新する(同じ URL のまま)
+   - `clasp deployments` でデプロイ ID を見る。受信用(アクセス「全員」)と画面用(アクセス「自分のみ」)の 2 つ
+   - 受信用: `clasp version "v2.7.0"` で版を作り、`clasp redeploy <デプロイ ID> -V <版の番号> -d "v2.7.0"`
+   - 画面用は**エディタの「デプロイを管理 → 編集 → 新バージョン」で**更新する。clasp で版を変えると、アクセスがマニフェストの
+     `webapp`(受信用の「全員」)になるおそれがある(もし変わっても、持ち主以外には画面を出さず版の JSON だけを返す)。更新したら「自分のみ」のままか見る
+   - `doPost` を変えていない更新(トリガーで動く関数・画面だけ)なら、受信用の版は上げなくてよい。トリガーは `clasp push` した時点で新しいコードで動く
+4. `setup` などの関数はエディタで実行する(`clasp run` は GCP の設定が別に要る)
 
 ### シート
 
